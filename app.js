@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = 'v2.0';
+  const APP_VERSION = 'v2.1';
   const AUTO_SAVE_KEY = 'renjian100_autosave_v2';
   const SLOTS_KEY = 'renjian100_slots_v2';
   const HOF_KEY = 'renjian100_hof_v2';
@@ -622,9 +622,27 @@
     return s.career.hasJob ? s.career.trackName : '社会打拼';
   }
 
+  const MAJOR_LOG_TAGS = new Set([
+    '出生', '里程碑', '置业买房', '房产出售', '房产大事', '喜提爱车', '车产大事',
+    '脱单啦', '步入婚姻', '离婚', '伴侣大事', '喜得贵子', '双胞胎', '子女升学',
+    '子女高考', '子女就业', '家有喜事', '含饴弄孙', '代际托举', '生离死别', '继承',
+    '职场晋升', '职场大事', '职业转轨', '退休', '实体投资', '创业', '创业启航', '创业大事',
+    '融资捷报', '敲钟上市', '并购退出', '天降横财', '突发意外', '意外事故',
+    '意外奇遇', '危机考验', '财务预警', '成就'
+  ]);
+
+  function isMajorLog(log) {
+    return Boolean(log && MAJOR_LOG_TAGS.has(log.tag));
+  }
+
   function addLog(s, tag, title, text, deltas = '') {
     s.logs.unshift({ id: uid(), age: s.age, quarter: s.quarter, year: s.birthYear + s.age, tag, title, text, deltas });
-    if (s.logs.length > 260) s.logs.length = 260;
+    if (s.logs.length > 480) {
+      for (let i = s.logs.length - 1; i >= 0 && s.logs.length > 480; i--) {
+        if (!isMajorLog(s.logs[i])) s.logs.splice(i, 1);
+      }
+      if (s.logs.length > 480) s.logs.length = 480;
+    }
   }
 
   function unlockAch(s, id) {
@@ -1564,6 +1582,32 @@
   function buildRegularQuarterChoices(s) {
     const season = SEASON_TAG[s.quarter];
 
+    // 0-5岁 婴幼儿/幼儿园突发奇遇与意外
+    if (s.age < 6 && Math.random() < 0.22) {
+      return pick([
+        {
+          isMilestone: false, tone: 'good', logTag: '意外奇遇', badge: '🎈 童年奇遇·萌娃出圈',
+          title: s.age < 3 ? '周岁抓周/亲友聚会：大家都在围观你抓什么！' : '幼儿园六一才艺大赛：老师推你上台当领衔小主角！',
+          desc: s.age < 3 ? '红布上摆着算盘、毛笔、听诊器、小足球和金币，长辈们满怀期待……' : '台下坐满家长和本地电视台记者，你打算怎么表现？',
+          choices: [
+            { title: s.age < 3 ? '一把抓起小算盘和金元宝！' : '落落大方即兴朗诵+翻跟头惊艳全场！', tag: '自带光环', desc: '逗得全家/全场哈哈大笑，直接拿红包和奖杯！', preview: '现金+¥3,000 · 魅力+5 · 情商+3', run: (st) => { st.finance.cash += 3000; return { text: '长辈/观众疯狂鼓掌夸你天生机灵，当场喜提 ¥3,000 大红包/奖金！', deltas: applyStatDelta(st, { charm: 5, eq: 3, mood: 6 }) }; } },
+            { title: s.age < 3 ? '抱起绘本和毛笔认真端详' : '稳稳弹完一整首钢琴曲拿一等奖', tag: '小小学霸', desc: '从小就显露出超群专注力与聪明劲儿！', preview: '智力+6 · 心态+4', run: (st) => ({ text: '评委与家人一致赞叹你专注力惊人，未来可期！', deltas: applyStatDelta(st, { intellect: 6, mood: 4 }) }) },
+            { title: s.age < 3 ? '推开东西满屋撒欢疯跑' : '害羞躲到幕后和小伙伴偷吃糖果', tag: '快乐至上', desc: '不为面子受累，童年健康开心最重要！', preview: '健康+5 · 心态+6', run: (st) => ({ text: '你无拘无束笑得最灿烂，体质和心态稳稳提升！', deltas: applyStatDelta(st, { health: 5, mood: 6 }) }) }
+          ]
+        },
+        {
+          isMilestone: false, tone: 'bad', logTag: '意外事故', badge: '🏥 童年意外·换季高烧',
+          title: '换季流感来袭：你突发39.5℃高烧咳嗽不止！',
+          desc: '夜里爸妈急得团团转，连夜抱着你赶到儿童医院，医生给出调理方案。',
+          choices: [
+            { title: '走特需儿科专家+住院彻底调理', tag: '精心呵护', desc: '家里掏点医药费，请最好医生把底子养回来。', preview: '健康+4 · 心态+2', run: (st) => { const fee = Math.min(st.finance.cash, 2000); if (fee > 0) st.finance.cash -= fee; return { text: '在专家悉心治疗下很快康复，反而养出了更强的抵抗力！', deltas: applyStatDelta(st, { health: 4, mood: 2 }) }; } },
+            { title: '普通门诊挂水吃药按时休养', tag: '常规治疗', desc: '折腾了一周，瘦了一小圈。', preview: '健康-3 · 心态-2', run: (st) => ({ text: '打针哭得惊天动地，好在吃药一周后总算退烧恢复了活蹦乱跳。', deltas: applyStatDelta(st, { health: -3, mood: -2 }) }) },
+            { title: '害怕打针躲被窝硬扛', tag: '折腾受罪', desc: '拖成了轻微支气管炎，折腾了半个月！', preview: '健康-6 · 心态-4', run: (st) => ({ text: '拖了两天还是被爸妈按去医院雾化，吃尽苦头后发誓以后乖乖穿衣！', deltas: applyStatDelta(st, { health: -6, mood: -4 }) }) }
+          ]
+        }
+      ]);
+    }
+
     // 0-2岁
     if (s.age < 3) {
       return {
@@ -1594,19 +1638,55 @@
       };
     }
 
-    // 6-14岁 小学/初中（含虎扑风校园事件）
+    // 6-14岁 小学/初中（含好坏随机校园奇遇与意外事件）
     if (s.age < 15) {
       const isMid = s.age >= 12;
-      if (isMid && Math.random() < 0.18) {
-        return {
-          isMilestone: false, badge: '校园插曲·青春记忆', title: '周末死党约你去球场打半场 / 偷偷去网吧开黑',
-          desc: '作业刚写完一半，手机震动不断——好兄弟在群里疯狂@你，怎么选？',
-          choices: [
-            { title: '去球场打到天黑，一记中投绝杀！', tag: '热血青春', desc: '挥洒汗水增进兄弟情，场边还有女生鼓掌！', preview: '健康+5 · 魅力+4 · 心态+5', run: (st) => ({ text: '你投进关键绝杀引爆全场欢呼，回家虽然累瘫但快乐得飞起！', deltas: applyStatDelta(st, { health: 5, charm: 4, mood: 5 }) }) },
-            { title: '推掉邀约，老实刷完一套数学压轴卷', tag: '卷王本色', desc: '别人玩乐我悄悄变强，下周月考惊艳全班！', preview: '智力+5 · 心态-1', run: (st) => { st.education.studyEffort = clamp(st.education.studyEffort + 5, 0, 100); return { text: '攻克三道几何压轴题，老师周一专门把你的卷子贴在展示栏！', deltas: applyStatDelta(st, { intellect: 5, mood: -1 }) }; } },
-            { title: '溜去网吧开黑五连坐（小心班主任巡街！）', tag: '叛逆刺激', desc: '大概率爽玩一晚，但有30%概率被巡街老师逮个正着叫家长！', preview: '心态+8 或 叫家长心态-4', run: (st) => Math.random() < 0.7 ? { text: '五连胜一路超神，没被抓到平安溜回家，爽歪歪！', deltas: applyStatDelta(st, { mood: 8, eq: 2, health: -2 }) } : { text: '坏了！刚推上高地一只手拍在你肩上——班主任站在身后，喜提请家长套餐。', deltas: applyStatDelta(st, { mood: -4, intellect: 1 }) } }
-          ]
-        };
+      if (!isMid && Math.random() < 0.22) {
+        return pick([
+          {
+            isMilestone: false, tone: 'good', logTag: '意外奇遇', badge: '✨ 小学奇遇·拾金不昧',
+            title: '放学路过公园长椅，你捡到一个鼓鼓囊囊的钱包！',
+            desc: '打开一看里面有好几千现金和重要证件，周围暂时没人，你怎么处理？',
+            choices: [
+              { title: '原地等失主/交给警察叔叔！', tag: '拾金不昧', desc: '失主感动得送来锦旗和感谢红包，全校升旗仪式通报表扬！', preview: '现金+¥2,000 · 魅力+4 · 情商+4 · 心态+6', run: (st) => { st.finance.cash += 2000; return { text: '失主激动得连声道谢并给学校送来锦旗，还硬塞了 ¥2,000 奖学金给你！', deltas: applyStatDelta(st, { charm: 4, eq: 4, mood: 6 }) }; } },
+              { title: '交给班主任发校园群找失主', tag: '稳妥机灵', desc: '既安全又妥当，老师把你树为班里榜样！', preview: '情商+4 · 智力+2 · 心态+4', run: (st) => ({ text: '半小时就联系上了焦急的失主，老师当众夸你又机智又善良！', deltas: applyStatDelta(st, { eq: 4, intellect: 2, mood: 4 }) }) },
+              { title: '偷偷塞进书包拿去买限量球星卡', tag: '贪小失大', desc: '监控拍得清清楚楚！大概率被家长和警察找上门……', preview: '被查出心态-8 · 信用教训', run: (st) => ({ text: '次日失主顺着监控找到家里，你被爸妈狠狠教育了一顿，从此牢记君子爱财取之有道。', deltas: applyStatDelta(st, { mood: -8, eq: -2 }) }) }
+            ]
+          },
+          {
+            isMilestone: false, tone: 'bad', logTag: '意外事故', badge: '⚠️ 小学意外·操场风波',
+            title: '课间追逐打闹，不小心把同桌的新眼镜碰碎了！',
+            desc: '同桌急得快哭了，周围同学围成一圈看热闹，班主任正朝这边走来……',
+            choices: [
+              { title: '立刻诚恳道歉并拿出零花钱主动赔偿', tag: '敢作敢当', desc: '不仅化干戈为玉帛，还赢得老师和同桌一家极大好感！', preview: '情商+5 · 魅力+3 · 现金-¥800', run: (st) => { const fee = Math.min(st.finance.cash, 800); st.finance.cash -= fee; return { text: '你的担当让同桌破涕为笑，两人反倒成了形影不离的铁哥们！', deltas: applyStatDelta(st, { eq: 5, charm: 3, mood: 3 }) }; } },
+              { title: '赶紧找爸妈沟通说明情况，两家礼貌和解', tag: '理性处理', desc: '大人们很快协商妥当，自己也吸取了教训。', preview: '情商+2 · 心态+1', run: (st) => ({ text: '双方家长客客气气把事解决了，你以后在教室走廊再也不疯跑了。', deltas: applyStatDelta(st, { eq: 2, mood: 1 }) }) },
+              { title: '嘴硬推卸责任说是对方自己撞上来的', tag: '逃避担当', desc: '被班主任调监控拆穿，全班通报批评！', preview: '心态-6 · 情商-3', run: (st) => ({ text: '谎言很快被拆穿，喜提检讨书一千字，同桌整整一学期没理你。', deltas: applyStatDelta(st, { mood: -6, eq: -3 }) }) }
+            ]
+          }
+        ]);
+      }
+      if (isMid && Math.random() < 0.24) {
+        return pick([
+          {
+            isMilestone: false, logTag: '意外奇遇', badge: '校园插曲·青春记忆', title: '周末死党约你去球场打半场 / 偷偷去网吧开黑',
+            desc: '作业刚写完一半，手机震动不断——好兄弟在群里疯狂@你，怎么选？',
+            choices: [
+              { title: '去球场打到天黑，一记中投绝杀！', tag: '热血青春', desc: '挥洒汗水增进兄弟情，场边还有女生鼓掌！', preview: '健康+5 · 魅力+4 · 心态+5', run: (st) => ({ text: '你投进关键绝杀引爆全场欢呼，回家虽然累瘫但快乐得飞起！', deltas: applyStatDelta(st, { health: 5, charm: 4, mood: 5 }) }) },
+              { title: '推掉邀约，老实刷完一套数学压轴卷', tag: '卷王本色', desc: '别人玩乐我悄悄变强，下周月考惊艳全班！', preview: '智力+5 · 心态-1', run: (st) => { st.education.studyEffort = clamp(st.education.studyEffort + 5, 0, 100); return { text: '攻克三道几何压轴题，老师周一专门把你的卷子贴在展示栏！', deltas: applyStatDelta(st, { intellect: 5, mood: -1 }) }; } },
+              { title: '溜去网吧开黑五连坐（小心班主任巡街！）', tag: '叛逆刺激', desc: '大概率爽玩一晚，但有30%概率被巡街老师逮个正着叫家长！', preview: '心态+8 或 叫家长心态-4', run: (st) => Math.random() < 0.7 ? { text: '五连胜一路超神，没被抓到平安溜回家，爽歪歪！', deltas: applyStatDelta(st, { mood: 8, eq: 2, health: -2 }) } : { text: '坏了！刚推上高地一只手拍在你肩上——班主任站在身后，喜提请家长套餐。', deltas: applyStatDelta(st, { mood: -4, intellect: 1 }) } }
+            ]
+          },
+          {
+            isMilestone: false, tone: 'bad', logTag: '意外事故', badge: '⚠️ 初中意外·拉伤退赛',
+            title: '校运会接力冲刺意外拉伤脚踝，刚好撞上期中大考！',
+            desc: '医务室冰敷完医生建议静养两周，但下周就是关键的分班摸底考……',
+            choices: [
+              { title: '拄拐在家边养伤边听网课刷错题', tag: '意志顽强', desc: '因祸得福静下心复盘了整学期薄弱知识点！', preview: '智力+5 · 健康+2 · 升学底蕴↑', run: (st) => { st.education.studyEffort = clamp(st.education.studyEffort + 6, 0, 100); return { text: '塞翁失马！静养两周让你彻底吃透了函数和物理力学，复考一鸣惊人！', deltas: applyStatDelta(st, { intellect: 5, health: 2, mood: 4 }) }; } },
+              { title: '趁病假痛痛快快躺平休养追番', tag: '彻底放松', desc: '脚伤恢复飞快，心情也无比舒畅。', preview: '健康+5 · 心态+6 · 智力-1', run: (st) => ({ text: '难得清闲两周彻底满血复活，返校后精气神焕然一新。', deltas: applyStatDelta(st, { health: 5, mood: 6, intellect: -1 }) }) },
+              { title: '带伤硬撑着一瘸一拐天天到校', tag: '拼命三郎', desc: '感动了班主任，但脚踝肿得更厉害了！', preview: '智力+3 · 健康-5', run: (st) => ({ text: '虽然没落下进度，但脚伤反复拖了一个多月才利索。', deltas: applyStatDelta(st, { intellect: 3, health: -5, mood: -2 }) }) }
+            ]
+          }
+        ]);
       }
       return {
         isMilestone: false, badge: `${s.age}岁·${isMid ? '初中' : '小学'}`, title: `${s.age}岁${season}季：${isMid ? '少年拔节' : '童梦校园'}`,
@@ -1630,6 +1710,41 @@
     // 15-17岁 高中/职高（或高四复读）
     if (s.age < 18 || (s.stage === 'high' && !s.flags.gaokaoDone)) {
       const isVoc = s.education.schoolTier === 'vocational';
+      if (Math.random() < 0.24) {
+        return pick([
+          {
+            isMilestone: false, tone: 'bad', logTag: '危机考验', badge: '校园风波·青春抉择',
+            title: '班主任把你叫进办公室：听说你在和隔壁班同学早恋？',
+            desc: '桌上的成绩单和传阅纸条摆在一起，班主任眼神犀利地盯着你……',
+            choices: [
+              { title: '坦诚约定：互相督促冲名校，一起变优秀！', tag: '双向奔赴', desc: '把心动转化为学习动力，双双考上理想大学！', preview: '智力+4 · 心态+6 · 情商+3', run: (st) => { st.education.studyEffort = clamp(st.education.studyEffort + 5, 0, 100); return { text: '班主任被你们的清醒打动了！两人周末一起泡图书馆刷题，成绩齐齐猛涨！', deltas: applyStatDelta(st, { intellect: 4, mood: 6, eq: 3 }) }; } },
+              { title: '果断封心锁爱，一切以高考为重', tag: '绝对理智', desc: '斩断情丝专攻五三，虽然有点遗憾但效率极高。', preview: '智力+6 · 心态-3', run: (st) => { st.education.studyEffort = clamp(st.education.studyEffort + 8, 0, 100); return { text: '你狠心把所有心思收回到习题册，下次月考冲进年级前列。', deltas: applyStatDelta(st, { intellect: 6, mood: -3 }) }; } },
+              { title: '偷偷转入地下，青春不谈恋爱太亏了！', tag: '叛逆浪漫', desc: '每天偷偷牵手压马路，快乐拉满但学习分心。', preview: '魅力+4 · 心态+8 · 智力-2', run: (st) => ({ text: '夕阳下的操场和耳机分你一半的旋律，成了这辈子最闪亮的青春记忆。', deltas: applyStatDelta(st, { charm: 4, mood: 8, intellect: -2 }) }) }
+            ]
+          },
+          {
+            isMilestone: false, tone: 'bad', logTag: '突发意外', badge: '校园意外·霸凌风波',
+            title: '校门口几个高年级混混拦住你要“借点零花钱”！',
+            desc: '对方人多势众堵在巷口，周围路人不多，你怎么应对？',
+            choices: [
+              { title: '机智周旋拖延，大声呼救并向保安/老师报警！', tag: '沉着机智', desc: '不吃眼前亏，让混混被学校通报处理！', preview: '情商+5 · 心态+4 · 无伤脱身', run: (st) => ({ text: '你冷静退到监控区大声呼叫保安，几个混混当场被带走记大过，全班对你刮目相看！', deltas: applyStatDelta(st, { eq: 5, mood: 4 }) }) },
+              { title: '血气方刚硬刚回去！（看健康体格）', tag: '硬汉出击', desc: '体格强壮可一战成名，体弱可能挂彩！', preview: '健康≥70赢面大 · 否则健康-6', run: (st) => st.stats.health >= 70 ? { text: '你常年锻炼身手敏捷，反手制服领头那小子，从此全校没人敢惹你！', deltas: applyStatDelta(st, { charm: 5, mood: 7, health: -1 }) } : { text: '寡不敌众挨了两下，还好老师及时赶到，卧床养了两周伤。', deltas: applyStatDelta(st, { health: -6, mood: -3 }) } },
+              { title: '先交出几百块脱身，回家立刻告诉父母报警', tag: '安全第一', desc: '人身安全最重要，钱后续警方追回。', preview: '无伤 · 心态+2', run: (st) => ({ text: '安全第一！当晚父母报警，对方家长赔礼道歉并加倍退还了钱。', deltas: applyStatDelta(st, { mood: 2, eq: 2 }) }) }
+            ]
+          },
+          {
+            isMilestone: false, tone: 'good', logTag: '意外奇遇', badge: '✨ 青春奇遇·全网出圈',
+            title: '你随手拍的学习/球场高光短视频一夜爆火破百万播放！',
+            desc: '后台私信爆满，有品牌方递来推广邀约，班里同学也纷纷找你合影……',
+            choices: [
+              { title: '趁热接一条正能量文具/运动商单！', tag: '变现第一桶金', desc: '合法合规赚一笔零花钱，还不耽误正经学习！', preview: '现金+¥1.2万 · 魅力+4 · 情商+3', run: (st) => { st.finance.cash += 12000; return { text: '青春第一笔大额商单 ¥1.2万 到账，爸妈直呼这娃有出息！', deltas: applyStatDelta(st, { charm: 4, eq: 3, mood: 6 }) }; } },
+              { title: '把流量导成免费学习干货群，倒逼自己冲高分', tag: '学霸网红', desc: '全网监督刷题，高考底蕴猛涨！', preview: '智力+6 · 学习力↑ · 魅力+3', run: (st) => { st.education.studyEffort = clamp(st.education.studyEffort + 8, 0, 100); return { text: '上万同龄人跟你一起打卡早读，你越学越起劲，模考成绩一路飙升！', deltas: applyStatDelta(st, { intellect: 6, charm: 3, mood: 5 }) }; } },
+              { title: '低调关掉评论区，专心过好平静高中生活', tag: '宠辱不惊', desc: '不被短暂流量冲昏头脑，保持稳健节奏。', preview: '心态+6 · 智力+3', run: (st) => ({ text: '喧嚣退去后你的心态愈发沉稳，连班主任都夸你有大将之风。', deltas: applyStatDelta(st, { mood: 6, intellect: 3 }) }) }
+            ]
+          }
+        ]);
+      }
+
       return {
         isMilestone: false, badge: `${s.age}岁·${isVoc ? '职高中专' : (s.flags.repeatedGaokao ? '高四复读' : '高中冲刺')}`,
         title: `${s.age}岁${season}季：${isVoc ? '锤炼硬核手艺' : '青春与高考倒计时'}`,
@@ -1665,6 +1780,31 @@
 
     // 大学/硕士/博士在读
     if (s.stage === 'university' || s.stage === 'grad' || s.stage === 'phd') {
+      if (Math.random() < 0.24) {
+        return pick([
+          {
+            isMilestone: false, tone: 'bad', logTag: '危机考验', badge: '校园警报·兼职骗局',
+            title: '校园群刷到“日结500元动动手指刷单兼职”！',
+            desc: '对方先发了30元试做红包让你放松警惕，接着要求你垫付 ¥8,000 做大额返佣任务……',
+            choices: [
+              { title: '拿完30元试做红包直接拉黑并举报反诈！', tag: '反诈大师', desc: '虎扑老哥绝不上当！顺手还给辅导员发了预警。', preview: '解锁「人间清醒」 · 智力+2 · 情商+3', run: (st) => { st.finance.cash += 30; unlockAch(st, 'anti_scam'); return { text: '薅了骗子30块奶茶钱后反手举报封号，院里还发了反诈宣传表扬！', deltas: applyStatDelta(st, { intellect: 2, eq: 3, mood: 6 }) }; } },
+              { title: '鬼迷心窍转了¥8,000博返佣', tag: '血泪踩坑', desc: '天上不会掉馅饼，大概率血本无归！', preview: '损失¥8,000 · 心态-9', disabled: s.finance.cash < 8000, disabledTip: '现金不足8千', run: (st) => { st.finance.cash -= 8000; return { text: '转完账对方秒拉黑！去派出所做完笔录吃了一个月泡面，长了大记性。', deltas: applyStatDelta(st, { mood: -9, intellect: 2 }) }; } },
+              { title: '写篇防骗拆解帖发校园论坛，火成热帖', tag: '正义学霸', desc: '帮全校同学避雷，收获一大波粉丝与好感！', preview: '魅力+4 · 情商+4 · 心态+5', run: (st) => { unlockAch(st, 'anti_scam'); return { text: '你的反诈攻略阅读量破五万，成了校园名人！', deltas: applyStatDelta(st, { charm: 4, eq: 4, mood: 5 }) }; } }
+            ]
+          },
+          {
+            isMilestone: false, tone: 'good', logTag: '意外奇遇', badge: '🎓 校园商机·青春创业',
+            title: '学长拉你合伙做校园快递代取/小程序项目！',
+            desc: '只需投入 ¥5,000 启动费和课余精力，搞好了在校就能月入过万！',
+            choices: [
+              { title: '入股 ¥5,000 一起干！', tag: '小试商海', desc: '70%概率盈利大赚2~5倍，30%概率平本散伙！', preview: '投¥5,000 · 高概率大赚¥1.8万~3.5万', disabled: s.finance.cash < 5000, disabledTip: '现金不足5千', run: (st) => { st.finance.cash -= 5000; if (Math.random() < 0.72) { const g = roundInt(rand(18000, 36000)); st.finance.cash += g; return { text: `爆火全校！期末分红直接落袋 ${fmtMoney(g)}，提前攒下人生第一桶金！`, deltas: applyStatDelta(st, { eq: 5, mood: 7 }) }; } st.finance.cash += 3500; return { text: '同行太卷没做大，收尾分回 ¥3,500，但攒了宝贵创业经验。', deltas: applyStatDelta(st, { eq: 3, intellect: 2 }) }; } },
+              { title: '不投钱，以技术/宣传入干股分红', tag: '空手套白狼', desc: '凭本事换收益，稳赚不赔！', preview: '零风险 · 现金+¥9,000 · 智力+2', run: (st) => { st.finance.cash += 9000; return { text: '你包办了核心设计与推广，一分钱没掏稳稳分到 ¥9,000！', deltas: applyStatDelta(st, { intellect: 2, eq: 4, mood: 4 }) }; } },
+              { title: '婉拒合伙，专心备考深造/刷简历', tag: '专注主线', desc: '不分散精力，把绩点和专业做到极致。', preview: '智力+5 · 心态+2', run: (st) => ({ text: '心无旁骛泡图书馆，专业排名又前进了几名。', deltas: applyStatDelta(st, { intellect: 5, mood: 2 }) }) }
+            ]
+          }
+        ]);
+      }
+
       const stageName = s.stage === 'phd' ? '博士攻关' : (s.stage === 'grad' ? '硕士科研' : '大学时光');
       return {
         isMilestone: false, badge: `${s.age}岁·${stageName}`, title: `${s.age}岁${season}季：${s.education.schoolName}`,
@@ -1698,29 +1838,39 @@
 
     // 退休与养老（60-100岁）
     if (s.career.isRetired) {
-      // 偶发虎扑风晚年防骗/立遗嘱/老友聚会事件
-      if (Math.random() < 0.16) {
-        return {
-          isMilestone: false, badge: '银发江湖·防骗考验', title: '小区门口免费领鸡蛋：推销员力荐“包治百病量子神床”！',
-          desc: '热情的小伙子一口一个“叔/姨”叫得比亲人还甜，劝你花 ¥8万 买一套“高科技康养理疗仪”……',
-          choices: [
-            {
-              title: '白嫖完免费鸡蛋转身就走，顺手举报！', tag: '人间清醒', desc: '“小伙子，我在虎扑混了五十年，这套路我比你熟！”',
-              preview: '解锁「人间清醒」成就 · 智力+3 · 心态+6',
-              run: (st) => { unlockAch(st, 'anti_scam'); return { text: '你稳稳拎着一袋免费土鸡蛋潇洒离去，顺手提醒了邻居大爷别上当，社区群全在夸你清醒！', deltas: applyStatDelta(st, { intellect: 3, mood: 6, eq: 3 }) }; }
-            },
-            {
-              title: '给孩子打个电话核实后再做决定', tag: '听劝稳妥', desc: '大事多跟家里商量，亲子关系更融洽。',
-              preview: '亲子关系+6 · 心态+4',
-              run: (st) => { for (const c of st.children) c.bond = clamp(c.bond + 6, 0, 100); unlockAch(st, 'anti_scam'); return { text: '孩子三言两语拆穿了骗局，顺道周末开车来陪你吃了顿大餐。', deltas: applyStatDelta(st, { mood: 4, eq: 2 }) }; }
-            },
-            {
-              title: '耳根一软刷卡买下（¥8万）', tag: '交智商税', desc: '图个心理安慰？结果大概率货不对板！',
-              preview: '花费¥8万 · 心态-8', disabled: s.finance.cash < 80000, disabledTip: '现金不足8万',
-              run: (st) => { st.finance.cash -= 80000; return { text: '搬回家发现就是个普通发热垫，气得血压飙升，买了个血泪教训！', deltas: applyStatDelta(st, { mood: -8, health: -3 }) }; }
-            }
-          ]
-        };
+      if (Math.random() < 0.26) {
+        return pick([
+          {
+            isMilestone: false, tone: 'bad', logTag: '危机考验', badge: '银发江湖·防骗考验',
+            title: '小区门口免费领鸡蛋：推销员力荐“量子神床”！',
+            desc: '热情的小伙一口一个“叔/姨”叫得比亲人还甜，劝你花 ¥8万 买一套“包治百病康养仪”……',
+            choices: [
+              { title: '白嫖完免费鸡蛋转身就走，顺手举报！', tag: '人间清醒', desc: '“小伙子，我在虎扑混了五十年，这套路我比你熟！”', preview: '解锁「人间清醒」 · 智力+3 · 心态+6', run: (st) => { unlockAch(st, 'anti_scam'); return { text: '稳稳拎着一袋免费土鸡蛋潇洒离去，顺手提醒了邻居大爷别上当！', deltas: applyStatDelta(st, { intellect: 3, mood: 6, eq: 3 }) }; } },
+              { title: '给孩子打个电话核实后再做决定', tag: '听劝稳妥', desc: '大事多跟家里商量，亲子关系更融洽。', preview: '亲子关系+6 · 心态+4', run: (st) => { for (const c of st.children) c.bond = clamp(c.bond + 6, 0, 100); unlockAch(st, 'anti_scam'); return { text: '孩子三言两语拆穿骗局，周末专门开车来陪你吃大餐。', deltas: applyStatDelta(st, { mood: 4, eq: 2 }) }; } },
+              { title: '耳根一软刷卡买下（¥8万）', tag: '交智商税', desc: '图个心理安慰？结果大概率货不对板！', preview: '花费¥8万 · 心态-8', disabled: s.finance.cash < 80000, disabledTip: '现金不足8万', run: (st) => { st.finance.cash -= 80000; return { text: '搬回家发现就是普通发热垫，气得血压飙升！', deltas: applyStatDelta(st, { mood: -8, health: -3 }) }; } }
+            ]
+          },
+          {
+            isMilestone: false, tone: 'bad', logTag: '意外事故', badge: '🏥 银发健康·突发警报',
+            title: '深夜突感胸闷气短：急救后医生给出两套治疗方案',
+            desc: '岁月不饶人，好在送医及时！医生询问你是走进口特效自费方案还是常规医保方案。',
+            choices: [
+              { title: '不差钱！全套三甲专家+进口特效药调理', tag: '保命第一', desc: '钱就是用来换命和生活质量的！彻底稳住身体。', preview: '花¥4.5万 · 健康+12 · 心态+5', disabled: s.finance.cash < 45000, disabledTip: '现金不足4.5万', run: (st) => { st.finance.cash -= 45000; return { text: '专家团队精准施治，出院后你步伐矫健精神焕发！', deltas: applyStatDelta(st, { health: 12, mood: 5 }) }; } },
+              { title: '走常规医保住院保守治疗', tag: '稳妥经济', desc: '医保报销大部分，慢慢静养恢复。', preview: '花¥8,000 · 健康+4 · 心态+1', run: (st) => { st.finance.cash -= 8000; return { text: '住院调养两周顺利出院，医保省了不少钱。', deltas: applyStatDelta(st, { health: 4, mood: 1 }) }; } },
+              { title: '心疼钱签字提前出院在家硬扛', tag: '风险极大', desc: '强撑着不治可能埋下大隐患！', preview: '省钱 · 健康-10', run: (st) => ({ text: '回家后气色一直不太好，孩子们急得直劝你赶紧复查。', deltas: applyStatDelta(st, { health: -10, mood: -4 }) }) }
+            ]
+          },
+          {
+            isMilestone: false, tone: 'good', logTag: '意外奇遇', badge: '✨ 银发奇遇·越老越红',
+            title: '年轻时收藏的老物件/回忆录意外走红，媒体登门采访！',
+            desc: '你的前半生故事让全网年轻人直呼过瘾，出版社和纪录片团队纷纷递来合作橄榄枝！',
+            choices: [
+              { title: '签下版权出版《我的人间百年》回忆录', tag: '流芳留念', desc: '稿费可观，儿孙拿在手里骄傲得不得了！', preview: '现金+¥5.5万 · 心态+9 · 魅力+4', run: (st) => { st.finance.cash += 55000; return { text: '新书登顶畅销榜！进账 ¥5.5万 稿费，全家聚餐为你举杯庆贺！', deltas: applyStatDelta(st, { mood: 9, charm: 4, intellect: 2 }) }; } },
+              { title: '顺势开了个银发生活号，和年轻人唠人生经验', tag: '网红长辈', desc: '每天看弹幕笑得合不拢嘴，身心年轻十岁！', preview: '现金+¥2.5万 · 健康+5 · 心态+8', run: (st) => { st.finance.cash += 25000; return { text: '粉丝亲切喊你“宝藏老前辈”，精神头比六十岁还足！', deltas: applyStatDelta(st, { health: 5, mood: 8, eq: 3 }) }; } },
+              { title: '把老物件传给子孙当传家宝，低调享清福', tag: '家族传承', desc: '凝聚家族情感，儿孙愈发孝顺贴心。', preview: '亲子亲密+10 · 心态+7 · 健康+4', run: (st) => { for (const c of st.children) c.bond = clamp(c.bond + 10, 0, 100); return { text: '一顿热热闹闹的家宴，把半生沉淀的故事与家风传给下一代。', deltas: applyStatDelta(st, { mood: 7, health: 4 }) }; } }
+            ]
+          }
+        ]);
       }
 
       const hasGrand = s.children.some(c => c.hasGrandchild);
@@ -1737,8 +1887,8 @@
       };
     }
 
-    // 成年职场/科研/创业黄金期
-    if (Math.random() < 0.21) return buildRandomAdultEvent(s);
+    // 成年职场/科研/创业黄金期（32% 概率触发买房/买车/伴侣/创业/职场/健康好坏大事件！）
+    if (Math.random() < 0.32) return buildRandomAdultEvent(s);
 
     const tr = CAREER_TRACKS[s.career.trackId] || CAREER_TRACKS.industry;
     const isMaxLevel = s.career.hasJob && s.career.level >= tr.levels.length - 1;
@@ -1803,7 +1953,7 @@
           const bonusChance = hasTalent(st, 'golden_tongue') ? 0.14 : 0;
           if (Math.random() < (0.38 + (st.stats.intellect + st.stats.eq) / 360 + bonusChance) && st.career.hasJob) {
             st.career.quarterlySalary = roundInt(st.career.quarterlySalary * rand(1.14, 1.28));
-            return { text: `猎头力荐跳槽成功！季度薪酬暴涨至 ${fmtMoney(st.career.quarterlySalary)}！`, deltas: applyStatDelta(st, { mood: 7, eq: 3 }) };
+            return { tag: '职场晋升', text: `猎头力荐跳槽成功！季度薪酬暴涨至 ${fmtMoney(st.career.quarterlySalary)}！`, deltas: applyStatDelta(st, { mood: 7, eq: 3 }) };
           }
           return { text: '面了几家发现外面也很卷，决定先苟在原岗蓄力，顺便摸清了市场价。', deltas: applyStatDelta(st, { eq: 2, intellect: 1 }) };
         }
@@ -1831,7 +1981,7 @@
       const bonus = roundInt(st.career.quarterlySalary * 0.35);
       st.finance.cash += bonus;
       showToast(`🎉 晋升成功：${st.career.title}！`, 'success');
-      return { text: `大喜过望！凭亮眼战绩晋升「${st.career.title}」，季薪升至 ${fmtMoney(st.career.quarterlySalary)}，另发奖金 ${fmtMoney(bonus)}！`, deltas: applyStatDelta(st, { mood: 8, eq: 3, intellect: 2, health: -2 }) };
+      return { tag: '职场晋升', text: `大喜过望！凭亮眼战绩晋升「${st.career.title}」，季薪升至 ${fmtMoney(st.career.quarterlySalary)}，另发奖金 ${fmtMoney(bonus)}！`, deltas: applyStatDelta(st, { mood: 8, eq: 3, intellect: 2, health: -2 }) };
     }
 
     const spotBonus = Math.random() < 0.32 ? roundInt(st.career.quarterlySalary * 0.22) : 0;
@@ -1845,67 +1995,155 @@
 
   function buildRandomAdultEvent(s) {
     const pool = [];
-    if (s.career.hasJob && s.career.trackId !== 'gov' && s.career.trackId !== 'freelance' && s.age >= 30 && s.economy === 'recession') {
+    // 1. 买房大机遇：开发商8折特价笋盘（可直接当场抢购上车！）
+    const studioTpl = HOUSE_CATALOG[0];
+    const discPrice = roundInt(getHousePrice(s, studioTpl) * 0.8);
+    const discDown = roundInt(discPrice * 0.3);
+    if (s.finance.cash >= discDown) {
       pool.push({
-        isMilestone: false, badge: '突发事件·职场风云', title: '寒冬降本增效：部门传出优化裁员风声！',
-        desc: 'HR约谈了几位老同事，会议室气氛凝重，你打算怎么破局？',
+        isMilestone: false, tone: 'good', logTag: '房产大事', badge: '🏠 置业良机·限量笋盘',
+        title: `房东急出国套现：8折特价甩卖「${studioTpl.name}」！`,
+        desc: `市场价 ${fmtMoney(getHousePrice(s, studioTpl))} 的精装房，房东急需用钱只要 ${fmtMoney(discPrice)}（3成首付仅 ${fmtMoney(discDown)}），抢不抢？`,
         choices: [
           {
-            title: '拿N+1大礼包体面走人，顺势转型', tag: '落袋为安', desc: '拿到一笔可观赔偿金，转身创业或投资！', preview: '获N+1赔偿 · 转为自由轨 · 健康+4',
-            run: (st) => { const comp = roundInt(st.career.quarterlySalary * clamp(st.career.yearsWorked * 0.35, 0.8, 3.2)); st.finance.cash += comp; enterCareer(st, 'freelance', 0); return { text: `爽快签字拿下 ${fmtMoney(comp)} 大礼包！塞翁失马，正好筹谋下一程。`, deltas: applyStatDelta(st, { mood: 3, health: 4 }) }; }
+            title: `果断 3 成首付抢下！（首付 ${fmtMoneyShort(discDown)}）`, tag: '抄底置业', desc: '低于市价20%拿下房产，账面净资产当场大涨！',
+            preview: `首付${fmtMoneyShort(discDown)} · 喜提房产 · 净赚价差`,
+            run: (st) => {
+              st.finance.cash -= discDown;
+              const loanAmt = discPrice - discDown, qRate = 0.042 / 4, quarters = 80;
+              const qPay = roundInt(loanAmt * (qRate * Math.pow(1 + qRate, quarters)) / (Math.pow(1 + qRate, quarters) - 1));
+              const hid = uid(), lid = uid();
+              st.finance.loans.push({ id: lid, name: `${studioTpl.name}特价房贷`, type: 'mortgage', principal: loanAmt, remaining: loanAmt, annualRate: 0.042, quarterlyPayment: qPay, quartersLeft: quarters, totalQuarters: quarters, collateralHouseId: hid });
+              st.assets.houses.push({ id: hid, templateId: studioTpl.id, name: studioTpl.name, purchasePrice: discPrice, currentValue: getHousePrice(st, studioTpl), rentRate: studioTpl.rentRate, schoolBonus: studioTpl.schoolBonus, moodBonus: studioTpl.moodBonus, charmBonus: studioTpl.charmBonus, isRented: st.assets.houses.some(h => !h.isRented), mortgageLoanId: lid });
+              return { text: `手速拉满！你以8折白菜价拿下「${studioTpl.name}」，过完户中介当场报价就高出一大截！`, deltas: applyStatDelta(st, { mood: 9, eq: 2 }) };
+            }
           },
+          { title: '手头资金另有大用，忍痛放弃', tag: '现金为王', desc: '保持高流动性，留着子弹等股票或创业风口。', preview: '心态+2 · 保留现金', run: (st) => ({ text: '你冷静评估了现金流，选择继续观望。', deltas: applyStatDelta(st, { mood: 2, intellect: 1 }) }) },
+          { title: '牵线介绍给买房朋友，顺手赚笔茶水费', tag: '人脉变现', desc: '自己不买也能做个顺水人情，还收了中介感谢费！', preview: '现金+¥1.8万 · 情商+4', run: (st) => { st.finance.cash += 18000; return { text: '朋友火速签单喜提笋盘，请吃大餐外加塞了 ¥1.8万 感谢红包！', deltas: applyStatDelta(st, { eq: 4, mood: 4 }) }; } }
+        ]
+      });
+    }
+
+    // 2. 买车/开车大事：4S店清库抄底 或 路上追尾纠纷
+    if (s.assets.cars.length > 0) {
+      pool.push({
+        isMilestone: false, tone: 'bad', logTag: '车产大事', badge: '🚗 突发事故·道路剐蹭',
+        title: '高架桥变道遇豪车剐蹭：对方开口索赔 ¥3.5万！',
+        desc: '早高峰车流拥堵，一辆豪车强行加塞擦到你的前杠，对方下车气势汹汹要求私了。',
+        choices: [
+          { title: '坚决不私了！调行车记录仪报警走交警定责', tag: '硬核维权', desc: '有理走遍天下，大概率判对方全责反赔你误工费！', preview: '75%反赔¥8,000 / 25%各负其责', run: (st) => Math.random() < 0.75 ? { text: (st.finance.cash += 8000, '行车记录仪铁证如山！交警判对方全责，修车全免外加获赔 ¥8,000 误工折旧费！'), deltas: applyStatDelta(st, { mood: 6, eq: 3 }) } : { text: (st.finance.cash -= 6000, '交警判双方同等责任，走完保险自费花了 ¥6,000 买个教训。'), deltas: applyStatDelta(st, { mood: -3 }) } },
+          { title: '赶着开重要会议，砍价¥1万私了快走', tag: '花钱消灾', desc: '时间更值钱，息事宁人抓紧赶路。', preview: '花¥1万 · 保住重要会议', disabled: s.finance.cash < 10000, disabledTip: '现金不足1万', run: (st) => { st.finance.cash -= 10000; return { text: '忍痛转了 ¥1万 赶紧赶往公司，好在没误了大客户签约。', deltas: applyStatDelta(st, { mood: -4, eq: 1 }) }; } },
+          { title: '拍视频冷静普法，对方心虚赔礼撤退', tag: '社牛压场', desc: '情商高的人连吵架都能占尽上风！', preview: '情商+4 · 无损解决', run: (st) => ({ text: '你条理清晰拿出法律条款和清晰视频，对方自知理亏灰溜溜道歉赔钱修车！', deltas: applyStatDelta(st, { eq: 4, mood: 5 }) }) }
+        ]
+      });
+    } else if (s.finance.cash >= 88000) {
+      const carTpl = CAR_CATALOG[1];
+      const salePrice = 88000;
+      pool.push({
+        isMilestone: false, tone: 'good', logTag: '喜提爱车', badge: '🚗 购车良机·4S店清库',
+        title: `年底4S店冲量：原价11.8万「${carTpl.name}」75折清库！`,
+        desc: `销售朋友偷偷给你留了最后一台现车，全款只要 ¥8.8万 包牌照，省下整整3万元，冲不冲？`,
+        choices: [
+          {
+            title: '果断刷卡 ¥8.8万 喜提人生第一辆四轮车！', tag: '省下3万', desc: '直接拥有家用代步车，出行幸福感与魅力双升！',
+            preview: '花¥8.8万 · 喜提爱车 · 魅力+3 · 心态+6',
+            run: (st) => {
+              st.finance.cash -= salePrice;
+              st.assets.cars.push({ id: uid(), templateId: carTpl.id, name: carTpl.name, purchasePrice: salePrice, currentValue: roundInt(carTpl.price * 0.92), quarterlyUpkeep: carTpl.upkeep, charmBonus: carTpl.charm, eqBonus: carTpl.eq, moodBonus: carTpl.mood });
+              return { text: `钥匙到手！你以超低清库价 ¥8.8万 拿下「${carTpl.name}」，周末立马带家人郊游！`, deltas: applyStatDelta(st, { charm: carTpl.charm, eq: carTpl.eq, mood: carTpl.mood + 3 }) };
+            }
+          },
+          { title: '暂时地铁通勤够用，把钱留给买房或理财', tag: '延迟满足', desc: '车是消耗品，等资产厚实点再一步到位上豪车！', preview: '心态+2 · 省下养车费', run: (st) => ({ text: '你克制住了提车冲动，决定先让钱在理财账户里生钱。', deltas: applyStatDelta(st, { mood: 2, intellect: 1 }) }) },
+          { title: '把名额转给急需买车的同事，换顿大餐+人情', tag: '广结善缘', desc: '同事省了3万对你感激不尽！', preview: '情商+4 · 现金+¥3,000', run: (st) => { st.finance.cash += 3000; return { text: '同事喜提新车硬塞给你 ¥3,000 感谢费外加请吃豪华海鲜！', deltas: applyStatDelta(st, { eq: 4, mood: 4 }) }; } }
+        ]
+      });
+    }
+
+    // 3. 配偶/家庭大事（已婚/恋爱专属）
+    if (s.romance.partner) {
+      const p = s.romance.partner;
+      pool.push({
+        isMilestone: false, tone: 'good', logTag: '伴侣大事', badge: '❤️ 伴侣风云·家庭抉择',
+        title: `${p.name}面临外地高薪调动机会，家庭如何取舍？`,
+        desc: `${p.name}的公司开出涨薪35%的管理岗，但未来一年会经常出差，顾家时间减少。`,
+        choices: [
+          { title: '全力支持伴侣冲刺事业，我多扛家庭事务！', tag: '神仙伴侣', desc: '伴侣年薪暴涨35%、感情与支持度大增，你稍微辛苦些。', preview: '伴侣收入+35% · 感情+10 · 健康-2', run: (st) => { st.romance.partner.quarterlyIncome = roundInt(st.romance.partner.quarterlyIncome * 1.35); st.romance.partner.affection = clamp(st.romance.partner.affection + 10, 0, 100); st.romance.partner.support = clamp(st.romance.partner.support + 6, 0, 100); return { text: `${p.name}感动得紧紧抱住你，履新后事业腾飞，家庭现金流暴涨！`, deltas: applyStatDelta(st, { mood: 6, health: -2 }) }; } },
+          { title: '温情沟通：钱够花就行，更看重朝夕陪伴', tag: '细水长流', desc: '伴侣婉拒了异地调动，把周末留给彼此和家人。', preview: '心态+7 · 健康+3 · 感情+4', run: (st) => { st.romance.partner.affection = clamp(st.romance.partner.affection + 4, 0, 100); return { text: '你们推心置腹聊了一晚，决定把陪伴放在第一位，小日子越过越甜。', deltas: applyStatDelta(st, { mood: 7, health: 3 }) }; } },
+          { title: '一起规划借机跳槽/创业，夫妻双双升级！', tag: '双向奔赴', desc: '把伴侣新圈层资源转化为双方共同的事业跳板！', preview: '伴侣收入+20% · 情商+4 · 现金+¥2万', run: (st) => { st.romance.partner.quarterlyIncome = roundInt(st.romance.partner.quarterlyIncome * 1.2); st.finance.cash += 20000; return { text: '你们互相引荐人脉双赢起飞，成了朋友圈最羡慕的强强联合！', deltas: applyStatDelta(st, { eq: 4, mood: 6 }) }; } }
+        ]
+      });
+    }
+
+    // 4. 创业公司重大危机/并购机遇（有创业公司专属！）
+    if (s.finance.ventures.length > 0) {
+      const v = s.finance.ventures[0];
+      pool.push({
+        isMilestone: false, tone: 'bad', logTag: '创业大事', badge: '🚀 商海危机·合伙人背刺',
+        title: `突发风暴：「${v.name}」二号高管暗中拉客户自立门户！`,
+        desc: '财务紧急来报：核心高管私下拷贝客户名单准备带团队另起炉灶，公司估值危在旦夕！',
+        choices: [
+          { title: '雷霆起诉+竞业索赔，铁腕清理门户！', tag: '绝不姑息', desc: '花 ¥4万 律师费强硬反击，大概率追回赔偿并稳住军心！', preview: '花¥4万 · 70%追回¥15万且估值+15%', disabled: s.finance.cash < 40000, disabledTip: '需4万律师费', run: (st) => { st.finance.cash -= 40000; if (Math.random() < 0.72) { st.finance.cash += 150000; v.valuation = Math.min(v.growthCap, roundInt(v.valuation * 1.15)); return { text: '法务雷霆出击一举胜诉！不仅获赔 ¥15万，全公司士气大振估值不降反升！', deltas: applyStatDelta(st, { eq: 4, mood: 7 }) }; } v.valuation = roundInt(v.valuation * 0.85); return { text: '官司拉扯耗费精力，好在保住了核心老客户，公司元气略损。', deltas: applyStatDelta(st, { mood: -5, health: -3 }) }; } },
+          { title: '亲自逐一拜访大客户+提拔年轻骨干', tag: '亲自救火', desc: '用人格魅力和让利稳住基本盘，累但零额外成本。', preview: '保住估值 · 情商+5 · 健康-4', run: (st) => ({ text: '你连飞六座城市请大客户喝酒表诚意，成功稳住90%订单，团队更加团结！', deltas: applyStatDelta(st, { eq: 5, health: -4, mood: 2 }) }) },
+          { title: '借机引入战略投资方高价出售部分股权', tag: '化危为机', desc: '顺势把公司卖给行业巨头高位套现离场！', preview: '高位套现并购退出 · 心态+5', run: (st) => { const idx = st.finance.ventures.findIndex(x => x.id === v.id); const cashOut = roundInt(v.valuation * (v.equity / 100) * 1.15); st.finance.cash += cashOut; if (idx >= 0) st.finance.ventures.splice(idx, 1); return { text: `神级资本运作！你反手把「${v.name}」溢价卖给巨头，净落袋 ${fmtMoney(cashOut)}！`, deltas: applyStatDelta(st, { mood: 8, eq: 5 }) }; } }
+        ]
+      });
+    }
+
+    // 5. 寒冬裁员事件
+    if (s.career.hasJob && s.career.trackId !== 'gov' && s.career.trackId !== 'freelance' && s.age >= 30 && s.economy === 'recession') {
+      pool.push({
+        isMilestone: false, tone: 'bad', logTag: '危机考验', badge: '💼 突发事件·职场风云',
+        title: '寒冬降本增效：部门传出优化裁员风声！',
+        desc: 'HR约谈了几位老同事，会议室气氛凝重，你打算怎么破局？',
+        choices: [
+          { title: '拿N+1大礼包体面走人，顺势转型', tag: '落袋为安', desc: '拿到一笔可观赔偿金，转身创业或投资！', preview: '获N+1赔偿 · 转为自由轨 · 健康+4', run: (st) => { const comp = roundInt(st.career.quarterlySalary * clamp(st.career.yearsWorked * 0.35, 0.8, 3.2)); st.finance.cash += comp; enterCareer(st, 'freelance', 0); return { text: `爽快签字拿下 ${fmtMoney(comp)} 大礼包！塞翁失马，正好筹谋下一程。`, deltas: applyStatDelta(st, { mood: 3, health: 4 }) }; } },
           { title: '主动扛活秀肌肉，硬刚熬过寒冬', tag: '逆流而上', desc: '留下来就是核心班底，但压力拉满。', preview: '保岗 · 绩效+15 · 健康-5 · 心态-4', run: (st) => { st.career.performance = clamp(st.career.performance + 15, 0, 100); return { text: '连熬数周交出硬核降本方案，成功留任赢得大老板信任！', deltas: applyStatDelta(st, { health: -5, mood: -4, eq: 3 }) }; } },
           { title: '趁机社招转入更稳的国企/体制', tag: '弃卷求稳', desc: '告别裁员焦虑，换个旱涝保收的平台。', preview: '转入体制/国企线 · 极稳', run: (st) => { enterCareer(st, 'gov', Math.min(2, st.career.level)); return { text: '虽薪资略降，但成功社招上岸大型国企，从此告别裁员噩梦！', deltas: applyStatDelta(st, { mood: 6, health: 4 }) }; } }
         ]
       });
     }
 
-    // 老板画大饼期权 vs 涨现金
+    // 6. 老板画饼期权 vs 现金加薪
     if (s.career.hasJob && !s.career.isRetired) {
       pool.push({
-        isMilestone: false, badge: '职场博弈·谈薪时刻', title: '老板找你画饼：降薪换“未来上市原始股期权”？',
+        isMilestone: false, logTag: '职场大事', badge: '💼 职场博弈·谈薪时刻',
+        title: '老板找你画饼：降薪换“未来上市原始股期权”？',
         desc: '老板泡了一壶茶语重心长：“年轻人别只看眼前工资，咱一起干大事，三年后财务自由！”',
         choices: [
-          { title: '婉拒画饼，坚决要求真金白银涨薪！', tag: '现金为王', desc: '“老板我房贷车贷等着还呢，现金最实在！”', preview: '季薪+8% 或 一次性奖金¥1.5万', run: (st) => { st.career.quarterlySalary = roundInt(st.career.quarterlySalary * 1.07); unlockAch(st, 'anti_scam'); return { text: '老板见你不好忽悠，干脆痛快给你涨了7%底薪！', deltas: applyStatDelta(st, { eq: 3, mood: 4 }) }; } },
-          { title: '赌一把！接受期权协议搏上市翻身', tag: '豪赌风口', desc: '35%概率兑现大笔期权暴击，65%概率变废纸一张！', preview: '35%暴赚¥25万+ / 65%变空气', run: (st) => Math.random() < 0.35 ? { text: (st.finance.cash += 280000, '卧槽真上市了！期权行权净套现 ¥28万，全公司羡慕嫉妒恨！'), deltas: applyStatDelta(st, { mood: 10 }) } : { text: '两年后公司融资失败，期权纸直接变成纪念品……', deltas: applyStatDelta(st, { mood: -5, intellect: 2 }) } },
-          { title: '笑眯眯打太极，要求底薪不变外加项目提成', tag: '高情商博弈', desc: '既给足老板面子，又守住自己底线！', preview: '情商+4 · 现金+¥1.2万', run: (st) => { st.finance.cash += 12000; return { text: '你一通高情商拉扯拿下项目专项提成 ¥1.2万，老板还夸你懂事！', deltas: applyStatDelta(st, { eq: 4, mood: 4 }) }; } }
+          { title: '婉拒画饼，坚决要求真金白银涨薪！', tag: '现金为王', desc: '“老板我房贷车贷等着还呢，现金最实在！”', preview: '季薪+7% · 情商+3', run: (st) => { st.career.quarterlySalary = roundInt(st.career.quarterlySalary * 1.07); unlockAch(st, 'anti_scam'); return { text: '老板见你不好忽悠，干脆痛快给你涨了7%底薪！', deltas: applyStatDelta(st, { eq: 3, mood: 4 }) }; } },
+          { title: '赌一把！接受期权协议搏上市翻身', tag: '豪赌风口', desc: '35%概率兑现大笔期权暴击，65%概率变废纸一张！', preview: '35%暴赚¥28万 / 65%变空气', run: (st) => Math.random() < 0.35 ? { text: (st.finance.cash += 280000, '卧槽真上市了！期权行权净套现 ¥28万，全公司羡慕嫉妒恨！'), deltas: applyStatDelta(st, { mood: 10 }) } : { text: '两年后公司融资失败，期权纸直接变成纪念品……', deltas: applyStatDelta(st, { mood: -5, intellect: 2 }) } },
+          { title: '笑眯眯打太极，底薪不变外加项目提成', tag: '高情商博弈', desc: '既给足老板面子，又守住自己底线！', preview: '情商+4 · 现金+¥1.2万', run: (st) => { st.finance.cash += 12000; return { text: '一通高情商拉扯拿下项目提成 ¥1.2万，老板还夸你懂事！', deltas: applyStatDelta(st, { eq: 4, mood: 4 }) }; } }
         ]
       });
     }
 
-    // 熟人拉入股
+    // 7. 熟人拉入股 + A股波段 + 体检危机
     pool.push({
-      isMilestone: false, badge: '人间烟火·人情考验', title: '发小找上门：拉你入股一个“稳赚不赔”的项目',
+      isMilestone: false, tone: 'bad', logTag: '危机考验', badge: '人间烟火·人情考验',
+      title: '发小找上门：拉你入股一个“稳赚不赔”的项目',
       desc: '老同学拍胸脯说发现暴利商机，想拉你投 ¥5万 一起发财。步行街老哥都懂这题……',
       choices: [
-        {
-          title: '投¥5万小试牛刀，赌一把风口', tag: '高风险博弈', desc: '42%概率翻倍暴赚，58%概率朋友都没得做！', preview: '花¥5万 · 概率赚¥13.5万或打水漂',
-          disabled: s.finance.cash < 50000, disabledTip: '现金需≥5万',
-          run: (st) => { st.finance.cash -= 50000; if (Math.random() < 0.42 + (st.stats.intellect > 75 ? 0.1 : 0)) { st.finance.cash += 135000; return { text: '真成了！项目切中风口，发小按约打来 ¥13.5万分红！', deltas: applyStatDelta(st, { mood: 8, eq: 3 }) }; } return { text: '不出所料翻车！项目半年黄了发小失联，¥5万买了次教训。', deltas: applyStatDelta(st, { mood: -7, intellect: 2 }) }; }
-        },
+        { title: '投¥5万小试牛刀，赌一把风口', tag: '高风险博弈', desc: '42%概率翻倍暴赚，58%概率朋友都没得做！', preview: '花¥5万 · 概率赚¥13.5万或打水漂', disabled: s.finance.cash < 50000, disabledTip: '现金需≥5万', run: (st) => { st.finance.cash -= 50000; if (Math.random() < 0.42 + (st.stats.intellect > 75 ? 0.1 : 0)) { st.finance.cash += 135000; return { text: '真成了！项目切中风口，发小按约打来 ¥13.5万分红！', deltas: applyStatDelta(st, { mood: 8, eq: 3 }) }; } return { text: '不出所料翻车！项目半年黄了发小失联，¥5万买了次教训。', deltas: applyStatDelta(st, { mood: -7, intellect: 2 }) }; } },
         { title: '客气婉拒，抢着买单维持体面', tag: '人间清醒', desc: '“钱全存定期/还房贷了！”既保钱包又保友情。', preview: '花¥800 · 情商+4 · 稳健无伤', run: (st) => { st.finance.cash -= 800; unlockAch(st, 'anti_scam'); return { text: '话术滴水不漏婉拒入股，抢着买了顿饭体面散场。', deltas: applyStatDelta(st, { eq: 4, mood: 2 }) }; } },
         { title: '免费做商业尽调，帮他拆穿加盟坑', tag: '仗义军师', desc: '凭专业头脑点破套路，救老同学一命！', preview: '智力+2 · 情商+5 · 心态+4', run: (st) => { unlockAch(st, 'anti_scam'); return { text: '三言两语点破快招加盟割韭菜套路，发小惊出冷汗对你感激涕零！', deltas: applyStatDelta(st, { intellect: 2, eq: 5, mood: 4 }) }; } }
       ]
     });
 
-    // A股全民热议
     pool.push({
-      isMilestone: false, badge: '财经快讯·牛熊情绪', title: '全网热议新赛道暴涨，楼下大爷都在聊A股！',
+      isMilestone: false, logTag: '意外奇遇', badge: '📈 财经快讯·牛熊情绪',
+      title: '全网热议新赛道暴涨，楼下大爷都在聊A股！',
       desc: '手机推送不断，同事午休全在晒收益截图，连平时不理财的人都准备借钱冲了。',
       choices: [
-        {
-          title: '冷静复盘，顺手做一笔精准波段', tag: '理性套利', desc: '高抛低吸搏一波短线红利。', preview: '智力+2 · 概率赚¥1.2万~4.8万',
-          run: (st) => { const win = Math.random() < (0.55 + st.stats.intellect / 300 + (hasTalent(st, 'stock_sense') ? 0.12 : 0)); const delta = win ? roundInt(rand(12000, 48000)) : -roundInt(rand(6000, 18000)); st.finance.cash += delta; st.finance.realizedInvestProfit += delta; return { text: win ? `别人贪婪你克制，精准波段落袋 ${fmtMoney(delta)}！` : `追高慢了半拍吃了大面，亏掉 ${fmtMoney(Math.abs(delta))} 赶紧收手。`, deltas: applyStatDelta(st, { intellect: 2, mood: win ? 5 : -4 }) }; }
-        },
+        { title: '冷静复盘，顺手做一笔精准波段', tag: '理性套利', desc: '高抛低吸搏一波短线红利。', preview: '智力+2 · 概率赚¥1.2万~4.8万', run: (st) => { const win = Math.random() < (0.55 + st.stats.intellect / 300 + (hasTalent(st, 'stock_sense') ? 0.12 : 0)); const delta = win ? roundInt(rand(12000, 48000)) : -roundInt(rand(6000, 18000)); st.finance.cash += delta; st.finance.realizedInvestProfit += delta; return { text: win ? `别人贪婪你克制，精准波段落袋 ${fmtMoney(delta)}！` : `追高慢了半拍吃了大面，亏掉 ${fmtMoney(Math.abs(delta))} 赶紧收手。`, deltas: applyStatDelta(st, { intellect: 2, mood: win ? 5 : -4 }) }; } },
         { title: '稳如泰山，坚持主业与长线定投', tag: '守住认知', desc: '喧嚣终会退潮，不赚认知之外的钱。', preview: '心态+4 · 智力+2 · 健康+2', run: (st) => ({ text: '一个月后妖风退去一片哀嚎，你喝茶庆幸自己稳如磐石。', deltas: applyStatDelta(st, { mood: 4, intellect: 2, health: 2 }) }) },
         { title: '借热点发理性科普文章/短视频', tag: '卖水生意', desc: '淘金热里卖铲子最稳！吸粉赚广告分成。', preview: '魅力+3 · 情商+3 · 现金+¥1.5万+', run: (st) => { const earn = roundInt(rand(10000, 26000)); st.finance.cash += earn; return { text: `理性分析视频播放破十万，平台分成和商单赚了 ${fmtMoney(earn)}！`, deltas: applyStatDelta(st, { charm: 3, eq: 3, mood: 4 }) }; } }
       ]
     });
 
-    // 体检预警
     pool.push({
-      isMilestone: false, badge: '生活警钟·年度体检', title: '体检报告出来：几项指标亮起小箭头！',
-      desc: '长期久坐、熬夜和外卖让身体发出了温和抗议，早调理还是硬扛？',
+      isMilestone: false, tone: 'bad', logTag: '意外事故', badge: '🏥 生活警钟·体检异常',
+      title: '体检报告出来：几项指标亮起红色箭头！',
+      desc: '长期久坐、熬夜和外卖让身体发出了严厉抗议，早调理还是硬扛？',
       choices: [
         { title: '立刻复查调理 + 自律锻炼', tag: '防微杜渐', desc: '花点小钱换长久安康。', preview: '花¥3,500 · 健康+9 · 心态+4', run: (st) => { st.finance.cash -= 3500; return { text: '医生夸你干预及时，三个月后各项指标全部恢复正常！', deltas: applyStatDelta(st, { health: 9, mood: 4 }) }; } },
         { title: '戒奶茶早睡半小时，在家轻运动', tag: '免费养生', desc: '慢慢调整作息习惯。', preview: '健康+4 · 心态+2', run: (st) => ({ text: '戒掉深夜烧烤后早晨神清气爽。', deltas: applyStatDelta(st, { health: 4, mood: 2 }) }) },
@@ -1917,8 +2155,89 @@
   }
 
   // =========================================================================
-  // 8. 核心推进控制（逐季 / 快进1年 / 跳至下个重要节点）
+  // 8. 核心推进控制（含全阶段随机意外/事故/奇遇引擎）
   // =========================================================================
+  function rollQuarterIncident(s) {
+    // 约 30% 概率触发当季随机意外（有好有坏，随年龄与资产动态触发）
+    if (Math.random() > 0.30) return null;
+    const pool = [];
+
+    if (s.age <= 5) {
+      pool.push(
+        { good: true, tag: '意外奇遇', title: '长辈寿宴发大红包', text: '你在酒席上乖巧拜年逗乐全场，长辈们笑呵呵塞来厚红包！', apply: (st) => { const g = roundInt(rand(1200, 4500)); st.finance.cash += g; st.stats.mood = clamp(st.stats.mood + 5, 0, 100); return `+${fmtMoneyShort(g)} · 心态+5`; } },
+        { good: true, tag: '意外奇遇', title: '拍童装宣传照获酬劳', text: '在公园玩耍被摄影师看中，客串了本地童装海报小模特！', apply: (st) => { const g = roundInt(rand(1800, 4800)); st.finance.cash += g; st.stats.charm = clamp(st.stats.charm + 4, 0, 100); return `+${fmtMoneyShort(g)} · 魅力+4`; } },
+        { good: false, tag: '意外事故', title: '半夜突发高烧进急诊', text: '换季病毒来袭烧到39.5℃，爸妈连夜抱你去医院挂水才退烧。', apply: (st) => { st.stats.health = clamp(st.stats.health - 5, 18, 100); st.stats.mood = clamp(st.stats.mood - 3, 12, 100); return '健康-5 · 心态-3'; } },
+        { good: false, tag: '突发意外', title: '滑梯淘气摔破膝盖', text: '小区玩滑梯太猛蹭破一大块皮，涂碘伏哭得撕心裂肺。', apply: (st) => { st.stats.health = clamp(st.stats.health - 3, 18, 100); st.stats.mood = clamp(st.stats.mood - 4, 12, 100); return '健康-3 · 心态-4'; } }
+      );
+    } else if (s.age <= 14) {
+      pool.push(
+        { good: true, tag: '意外奇遇', title: '作文/奥赛斩获市级奖', text: '随手投稿的作品竟然拿了市级大奖，学校颁发荣誉证书和奖金！', apply: (st) => { st.finance.cash += 2000; st.stats.intellect = clamp(st.stats.intellect + 4, 0, 100); st.stats.mood = clamp(st.stats.mood + 6, 0, 100); return '+¥2,000 · 智力+4'; } },
+        { good: true, tag: '意外奇遇', title: '帮邻居寻回爱犬获重谢', text: '放学路上帮隔壁阿姨找回走丢的柯基，阿姨硬塞给你一笔谢礼！', apply: (st) => { st.finance.cash += 1500; st.stats.eq = clamp(st.stats.eq + 3, 0, 100); return '+¥1,500 · 情商+3'; } },
+        { good: false, tag: '意外事故', title: '骑自行车摔车轻度骨折', text: '下坡刹车不及连人带车翻进草丛，打石膏在家休养了大半个月。', apply: (st) => { st.stats.health = clamp(st.stats.health - 6, 18, 100); st.stats.mood = clamp(st.stats.mood - 4, 12, 100); return '健康-6 · 心态-4'; } },
+        { good: false, tag: '突发意外', title: '近视加深配镜+考试失常', text: '黑板越看越模糊导致月考看错两道大题，回家挨了一顿批。', apply: (st) => { st.stats.mood = clamp(st.stats.mood - 5, 12, 100); st.stats.health = clamp(st.stats.health - 2, 18, 100); return '心态-5 · 健康-2'; } }
+      );
+    } else if (s.age <= 17) {
+      pool.push(
+        { good: true, tag: '意外奇遇', title: '模考黑马逆袭上红榜', text: '突然打通数理任督二脉，一次模考猛进八十名惊呆班主任！', apply: (st) => { st.stats.intellect = clamp(st.stats.intellect + 4, 0, 100); st.stats.mood = clamp(st.stats.mood + 7, 0, 100); return '智力+4 · 心态+7'; } },
+        { good: true, tag: '意外奇遇', title: '收到暗恋对象的加油纸条', text: '课桌抽屉里多了一瓶热牛奶和一张工整小纸条，整季动力爆棚！', apply: (st) => { st.stats.mood = clamp(st.stats.mood + 9, 0, 100); st.stats.charm = clamp(st.stats.charm + 3, 0, 100); return '心态+9 · 魅力+3'; } },
+        { good: false, tag: '意外事故', title: '熬夜刷题突发急性胃炎', text: '空腹喝冰咖啡硬扛到凌晨两点，胃痛难忍被送到医院挂急诊。', apply: (st) => { st.stats.health = clamp(st.stats.health - 6, 18, 100); st.stats.mood = clamp(st.stats.mood - 4, 12, 100); return '健康-6 · 心态-4'; } },
+        { good: false, tag: '突发意外', title: '体育课崴脚韧带拉伤', text: '抢篮板落地踩到别人脚面，拄着拐杖单脚跳去教室上了一周课。', apply: (st) => { st.stats.health = clamp(st.stats.health - 5, 18, 100); return '健康-5'; } }
+      );
+    } else if (s.stage === 'university' || s.stage === 'grad' || s.stage === 'phd') {
+      pool.push(
+        { good: true, tag: '意外奇遇', title: '顺手抽盲盒/彩票中大奖', text: '校门口随手买张刮刮乐竟然刮出头奖，室友们起哄让你请吃火锅！', apply: (st) => { const g = roundInt(rand(8000, 28000)); st.finance.cash += g; st.stats.mood = clamp(st.stats.mood + 8, 0, 100); return `+${fmtMoneyShort(g)} · 心态+8`; } },
+        { good: true, tag: '意外奇遇', title: '校招偶遇校友大佬内推', text: '学术讲座上一番精彩提问引起校友高管注意，加了微信承诺帮你内推！', apply: (st) => { st.stats.eq = clamp(st.stats.eq + 5, 0, 100); st.stats.mood = clamp(st.stats.mood + 5, 0, 100); return '情商+5 · 心态+5'; } },
+        { good: false, tag: '意外事故', title: '笔记本进水主板报废', text: '熬夜写报告手滑打翻奶茶，紧急修电脑+抢救资料花了一大笔！', apply: (st) => { const loss = Math.min(st.finance.cash, 6500); st.finance.cash -= loss; st.stats.mood = clamp(st.stats.mood - 6, 0, 100); return `-${fmtMoneyShort(loss)} · 心态-6`; } },
+        { good: false, tag: '突发意外', title: '夜市外卖吃坏突发肠胃炎', text: '半夜上吐下泻室友连夜打车送你挂急诊，再也不敢乱吃路边摊了。', apply: (st) => { st.finance.cash -= 1200; st.stats.health = clamp(st.stats.health - 6, 15, 100); return '-¥1,200 · 健康-6'; } }
+      );
+    } else if (!s.career.isRetired) {
+      // 成年人专属：与房、车、伴侣、工作、创业、健康紧密挂钩的好坏意外！
+      if (s.assets.houses.length > 0) {
+        pool.push(
+          { good: true, tag: '房产大事', title: '名下房产划入新地铁+名校片区！', text: '市政规划正式公示，你的房子一夜成为香饽饽，估值直接跳涨14%！', apply: (st) => { const h = pick(st.assets.houses); const gain = roundInt(h.currentValue * 0.14); h.currentValue += gain; st.stats.mood = clamp(st.stats.mood + 8, 0, 100); return `房产+${fmtMoneyShort(gain)}`; } },
+          { good: false, tag: '房产大事', title: '楼上爆管漏水泡坏地板', text: '出差回家发现天花板滴水，跟物业和邻居扯皮维修折腾了半个月。', apply: (st) => { const cost = roundInt(rand(6000, 18000)); st.finance.cash -= cost; st.stats.mood = clamp(st.stats.mood - 5, 0, 100); return `维修-${fmtMoneyShort(cost)} · 心态-5`; } }
+        );
+      } else {
+        pool.push({ good: false, tag: '突发意外', title: '房东突然毁约涨租逼搬家', text: '周末顶着大太阳找中介打包搬家，深深体会到“有套自己的房多重要”！', apply: (st) => { st.finance.cash -= 4500; st.stats.mood = clamp(st.stats.mood - 5, 0, 100); return '搬家-¥4,500 · 心态-5'; } });
+      }
+      if (s.assets.cars.length > 0) {
+        pool.push(
+          { good: false, tag: '车产大事', title: '早高峰遭遇连环追尾剐蹭事故', text: '万幸人没事！但保险理赔加自费修车折腾了好几天，明年保费还涨了。', apply: (st) => { const cost = roundInt(rand(4500, 16000)); st.finance.cash -= cost; st.stats.health = clamp(st.stats.health - 3, 0, 100); st.stats.mood = clamp(st.stats.mood - 5, 0, 100); return `修车-${fmtMoneyShort(cost)} · 健康-3`; } },
+          { good: true, tag: '车产大事', title: '摇中稀有靓号/新能源补贴到账', text: '运气爆棚！购车/用车地方消费券补贴审核通过，直接打款到账！', apply: (st) => { const g = roundInt(rand(8000, 22000)); st.finance.cash += g; st.stats.mood = clamp(st.stats.mood + 5, 0, 100); return `补贴+${fmtMoneyShort(g)}`; } }
+        );
+      }
+      if (s.romance.partner) {
+        pool.push(
+          { good: true, tag: '伴侣大事', title: `爱人${s.romance.partner.name}升职发大奖金！`, text: `伴侣在单位表现抢眼拿到一笔丰厚奖金，开心拉你去吃高档日料庆祝！`, apply: (st) => { const b = roundInt(st.romance.partner.quarterlyIncome * 0.65); st.finance.cash += b; st.romance.partner.quarterlyIncome = roundInt(st.romance.partner.quarterlyIncome * 1.12); st.romance.partner.affection = clamp(st.romance.partner.affection + 6, 0, 100); return `家庭+${fmtMoneyShort(b)} · 伴侣涨薪`; } },
+          { good: false, tag: '伴侣大事', title: '伴侣家中长辈突发住院需周转', text: '岳父母/公婆突发急病住院，你二话不说出钱出力跑前跑后，虽破财但赢得全家人敬重。', apply: (st) => { const cost = roundInt(rand(15000, 42000)); st.finance.cash -= cost; st.romance.partner.affection = clamp(st.romance.partner.affection + 8, 0, 100); st.romance.partner.support = clamp(st.romance.partner.support + 5, 0, 100); return `支出-${fmtMoneyShort(cost)} · 感情+8`; } }
+        );
+      }
+      if (s.finance.ventures.length > 0) {
+        pool.push(
+          { good: true, tag: '创业大事', title: '旗下产品意外冲上热搜爆单！', text: '一位头部博主自来水推荐了你的产品，订单暴涨，公司估值直接大涨22%！', apply: (st) => { const v = pick(st.finance.ventures); const add = roundInt(v.valuation * 0.22); v.valuation = Math.min(v.growthCap, v.valuation + add); st.stats.mood = clamp(st.stats.mood + 8, 0, 100); return `估值+${fmtMoneyShort(add)}`; } },
+          { good: false, tag: '创业大事', title: '供应链断货+客诉公关风波', text: '上游供应商临时掉链子引发一批差评，你连夜飞去工厂盯产并赔付安抚客户。', apply: (st) => { const v = pick(st.finance.ventures); const cost = roundInt(Math.min(180000, Math.max(12000, v.valuation * 0.05))); st.finance.cash -= cost; st.stats.health = clamp(st.stats.health - 4, 0, 100); return `赔付-${fmtMoneyShort(cost)} · 健康-4`; } }
+        );
+      }
+      pool.push(
+        { good: true, tag: '意外奇遇', title: '见义勇为救人获政府嘉奖', text: '路遇老人落水/险情你果断伸出援手，获评先进个人并奖励现金，朋友圈刷屏点赞！', apply: (st) => { st.finance.cash += 20000; st.stats.charm = clamp(st.stats.charm + 5, 0, 100); st.stats.mood = clamp(st.stats.mood + 8, 0, 100); return '+¥2万 · 魅力+5'; } },
+        { good: false, tag: '意外事故', title: '加班疲劳突发急性阑尾炎住院', text: '凌晨腹痛难忍打120做了微创手术，躺病床上才惊觉健康比加班费贵重一万倍。', apply: (st) => { const cost = roundInt(rand(9000, 22000)); st.finance.cash -= cost; st.stats.health = clamp(st.stats.health - 9, 0, 100); st.stats.mood = clamp(st.stats.mood - 5, 0, 100); return `医疗-${fmtMoneyShort(cost)} · 健康-9`; } }
+      );
+    } else {
+      // 退休养老阶段（60-100岁）好坏意外
+      pool.push(
+        { good: true, tag: '意外奇遇', title: '养老金普调+老单位补发补贴', text: '政策暖心上调养老金基数，每季养老金永久上涨8%，顺带补发一笔慰问金！', apply: (st) => { st.career.quarterlyPension = roundInt(st.career.quarterlyPension * 1.08); st.finance.cash += 12000; st.stats.mood = clamp(st.stats.mood + 7, 0, 100); return '养老金+8% · +¥1.2万'; } },
+        { good: true, tag: '意外奇遇', title: '老社区加装电梯+书法展夺冠', text: '出门上下楼轻松多了，你的字画还在全市老年展拿了一等奖！', apply: (st) => { if (st.assets.houses.length) st.assets.houses[0].currentValue = roundInt(st.assets.houses[0].currentValue * 1.08); st.stats.mood = clamp(st.stats.mood + 8, 0, 100); return '心态+8 · 房产增值'; } },
+        { good: false, tag: '意外事故', title: '雨天买菜路滑摔倒骨裂住院', text: '幸好路人及时帮忙拨打120，住院调养了整整一季，老来出行千万慢走！', apply: (st) => { const cost = hasItem(st, 'elder_vip') ? 5000 : 24000; st.finance.cash -= cost; st.stats.health = clamp(st.stats.health - (hasItem(st, 'elder_vip') ? 5 : 10), 0, 100); return `住院-${fmtMoneyShort(cost)} · 健康-${hasItem(st, 'elder_vip') ? 5 : 10}`; } },
+        { good: false, tag: '突发意外', title: '季节交替血压骤升急诊观察', text: '医生严厉叮嘱少盐少油按时吃药，子女吓得赶紧给你买了一堆监测仪。', apply: (st) => { st.finance.cash -= 6500; st.stats.health = clamp(st.stats.health - 6, 0, 100); return '医疗-¥6,500 · 健康-6'; } }
+      );
+    }
+
+    const picked = pick(pool);
+    const impact = picked.apply(s);
+    addLog(s, picked.tag, picked.title, picked.text, impact);
+    return { good: picked.good, title: picked.title, text: picked.text, impact };
+  }
+
   function executeChoice(choiceIdx, silent = false) {
     if (!state || state.phase !== 'playing') return;
     const ev = state.currentEvent;
@@ -1928,9 +2247,11 @@
 
     const prevAge = state.age, prevQ = state.quarter, prevNW = calcNetWorth(state);
     const res = ch.run(state) || { text: '充实平淡的一季过去了。', deltas: '' };
-    addLog(state, ev.isMilestone ? '里程碑' : `Q${prevQ}${SEASON_TAG[prevQ]}`, ch.title, res.text, res.deltas);
+    const logTag = ev.isMilestone ? '里程碑' : (res.tag || ev.logTag || `Q${prevQ}${SEASON_TAG[prevQ]}`);
+    addLog(state, logTag, ch.title, res.text, res.deltas);
 
     settleQuarterFinancesAndLife(state);
+    const incident = ev.isMilestone ? null : rollQuarterIncident(state);
     advanceEconomy(state);
     checkAchievements(state);
 
@@ -1941,7 +2262,7 @@
     state.flags.yearAccum.expense += cf.expense || 0;
 
     state.flags.lastQuarterFeedback = {
-      age: prevAge, quarter: prevQ, choiceTitle: ch.title, resultText: res.text, deltas: res.deltas, nwDiff: nwAfter - prevNW, cashflow: cf
+      age: prevAge, quarter: prevQ, choiceTitle: ch.title, resultText: res.text, deltas: res.deltas, nwDiff: nwAfter - prevNW, cashflow: cf, incident
     };
 
     if (state.stats.health <= 0) {
@@ -2254,6 +2575,7 @@
       if (lIdx >= 0) { debtClear = state.finance.loans[lIdx].remaining; state.finance.loans.splice(lIdx, 1); }
     }
     const net = h.currentValue - debtClear; state.finance.cash += net; state.assets.houses.splice(idx, 1);
+    addLog(state, '房产出售', `售出「${h.name}」`, `结清按揭后净到手 ${fmtMoney(net)}。`);
     showToast(`售房净到手 ${fmtMoney(net)}`, 'success'); autoSave(state); render();
   }
   function buyCar(templateId) {
@@ -2270,6 +2592,7 @@
     const idx = state.assets.cars.findIndex(c => c.id === carId);
     if (idx < 0) return;
     const c = state.assets.cars[idx]; state.finance.cash += c.currentValue; state.assets.cars.splice(idx, 1);
+    addLog(state, '车产大事', `二手出售「${c.name}」`, `回款 ${fmtMoney(c.currentValue)}。`);
     showToast(`二手卖出回款 ${fmtMoney(c.currentValue)}`, 'success'); autoSave(state); render();
   }
   function buyLifestyleItem(itemId) {
@@ -2700,7 +3023,7 @@
     }
     app.innerHTML = renderGameShell();
     if (mNav) mNav.innerHTML = renderMobileBottomNav();
-    if (state.tab === 'chronicle') requestAnimationFrame(drawCharts);
+    if (state.tab === 'chronicle' && (state.chronicleSubTab || 'logs') === 'charts') requestAnimationFrame(drawCharts);
   }
 
   function renderStartScreen() {
@@ -2879,7 +3202,7 @@
       { id: 'shop', label: '房车', full: '房产车产购物', icon: '🏠', badge: s.assets.houses.length || '' },
       { id: 'family', label: '伴侣', full: '伴侣与家庭', icon: '❤️', badge: s.romance.status === 'married' ? '婚' : (s.romance.status === 'dating' ? '恋' : '') },
       { id: 'children', label: '子女', full: '子女成长', icon: '👶', badge: s.children.length || '' },
-      { id: 'chronicle', label: '档案', full: '年鉴与成就', icon: '📜', badge: s.achievements.length || '' }
+      { id: 'chronicle', label: '档案', full: '履历与成就', icon: '📜', badge: s.achievements.length || '' }
     ];
   }
 
@@ -2995,12 +3318,127 @@
     `;
   }
 
+  function buildKeyAffairs(s) {
+    const items = [];
+    // 未满18岁专属重要事务：家庭背景、零花钱理财与下个升学大考倒计时
+    if (s.age < 18) {
+      const nextMile = s.age < 3 ? '3岁入幼儿园' : (s.age < 6 ? '6岁幼升小' : (s.age < 12 ? '12岁小升初' : (s.age < 15 ? '15岁中考分流' : '18岁高考/解锁买房买车创业')));
+      items.push({
+        icon: '🎓', title: '学业与升学', desc: `${s.education.level} · ${s.education.schoolName}`,
+        tag: `智力 ${s.stats.intellect}`, tone: 'badge-primary', tab: 'chronicle', sub: 'charts'
+      });
+      items.push({
+        icon: '🏁', title: '下个关键节点', desc: nextMile,
+        tag: '成长目标', tone: 'badge-warning', tab: 'chronicle', sub: 'logs'
+      });
+      items.push({
+        icon: '👨‍👩‍👧', title: '原生家庭', desc: `${s.city.name} · ${s.origin.label}（家底${fmtMoneyShort(s.origin.familyAssets)}）`,
+        tag: `亲密 ${s.parents.relation}`, tone: 'badge-success', tab: 'family', sub: ''
+      });
+      items.push({
+        icon: '💰', title: '零花钱与储蓄', desc: `现金 ${fmtMoneyShort(s.finance.cash)} · 存款/基金 ${fmtMoneyShort(getDepositValue(s) + getFundValue(s))}`,
+        tag: s.age >= 16 ? '可买股票/基金' : '可存定期/基金', tone: 'badge-primary', tab: 'finance', sub: s.age >= 16 ? 'market' : 'bank'
+      });
+      return items;
+    }
+
+    // 1. 买房置业动态
+    const studioDown = roundInt(getHousePrice(s, HOUSE_CATALOG[0]) * 0.3);
+    const houseCount = s.assets.houses.length;
+    {
+      let hStatus = houseCount > 0 ? `名下 ${houseCount} 套 · 估值 ${fmtMoneyShort(getHouseValue(s))}` : '暂未购房（租房中）';
+      let hTag = houseCount > 0 ? (getSchoolHouseBonus(s) >= 15 ? '含学区房' : '查看房产') : (s.finance.cash >= studioDown ? '可3成上车!' : `首付需${fmtMoneyShort(studioDown)}`);
+      let hTone = (!houseCount && s.finance.cash >= studioDown) || s.economy === 'recession' ? 'badge-warning' : (houseCount > 0 ? 'badge-success' : 'badge-muted');
+      if (s.economy === 'recession' && s.finance.cash >= studioDown) hTag = '📉 抄底好时机';
+      items.push({ icon: '🏠', title: '买房置业', desc: hStatus, tag: hTag, tone: hTone, tab: 'shop', sub: 'house' });
+    }
+    // 2. 买车出行动态
+    {
+      const carCount = s.assets.cars.length;
+      const topCar = carCount ? s.assets.cars[carCount - 1].name : '未购车（公共交通）';
+      const canBuyCar = !carCount && s.finance.cash >= 118000;
+      items.push({
+        icon: '🚗', title: '买车座驾', desc: topCar,
+        tag: carCount ? `${carCount}辆座驾` : (canBuyCar ? '可提家用车' : '去看车展'),
+        tone: carCount ? 'badge-primary' : (canBuyCar ? 'badge-warning' : 'badge-muted'),
+        tab: 'shop', sub: 'car'
+      });
+    }
+    // 3. 配偶/相亲动态
+    {
+      const p = s.romance.partner;
+      let pDesc = '单身 · 可去相亲广场邂逅缘分';
+      let pTag = s.romance.candidates.length ? `${s.romance.candidates.length}位待见` : '去脱单';
+      let pTone = 'badge-primary';
+      if (s.romance.status === 'dating' && p) {
+        pDesc = `与 ${p.name} 热恋中（感情 ${p.affection}）`;
+        pTag = p.affection >= 72 && s.age >= 20 ? '💍 可求婚领证!' : '约会升温';
+        pTone = p.affection >= 72 ? 'badge-warning' : 'badge-primary';
+      } else if (s.romance.status === 'married' && p) {
+        pDesc = `配偶 ${p.name}（${p.personality} · 年入${fmtMoneyShort(p.quarterlyIncome * 4)}）`;
+        pTag = s.children.length < 3 && s.age <= 42 ? '👶 可备孕生娃' : `已婚${Math.floor(s.romance.marriedQuarters / 4)}年`;
+        pTone = 'badge-success';
+      }
+      items.push({ icon: '❤️', title: '配偶与婚恋', desc: pDesc, tag: pTag, tone: pTone, tab: 'family', sub: '' });
+    }
+    // 4. 工作/学业动态
+    if (s.career.hasJob && !s.career.isRetired) {
+      const tr = CAREER_TRACKS[s.career.trackId] || CAREER_TRACKS.industry;
+      const nearPromo = s.career.level < tr.levels.length - 1 && s.career.performance >= 70;
+      items.push({
+        icon: '💼', title: '工作事业', desc: `${s.career.title} · 季薪${fmtMoneyShort(s.career.quarterlySalary)}`,
+        tag: nearPromo ? '🔥 冲刺晋升!' : '可转赛道',
+        tone: nearPromo ? 'badge-warning' : 'badge-primary',
+        action: 'career'
+      });
+    } else if (s.career.isRetired) {
+      items.push({
+        icon: '🌅', title: '退休养老', desc: `每季稳定养老金 ${fmtMoney(s.career.quarterlyPension)}`,
+        tag: hasItem(s, 'elder_vip') ? 'VIP康养中' : '去买体检/康养',
+        tone: 'badge-success', tab: 'shop', sub: 'life'
+      });
+    } else {
+      items.push({
+        icon: '🎓', title: '学业深造', desc: `${s.education.level} · ${s.education.schoolName}`,
+        tag: `智力 ${s.stats.intellect}`, tone: 'badge-primary', tab: 'chronicle', sub: 'charts'
+      });
+    }
+    // 5. 创业与投资动态
+    {
+      const vc = s.finance.ventures.length;
+      const ec = s.finance.entities.length;
+      const canIPO = s.finance.ventures.some(v => !v.isIPO && v.valuation >= 12000000 && v.stage >= 2);
+      const canLaunch = vc === 0 && s.finance.cash >= 18000;
+      items.push({
+        icon: '🚀', title: '创业与投资',
+        desc: vc > 0 ? `掌舵 ${vc} 家公司（权益${fmtMoneyShort(getVentureValue(s))}）` : (ec > 0 ? `${ec}处实体产业运营中` : `股基市值 ${fmtMoneyShort(getFundValue(s) + getStockValue(s))}`),
+        tag: canIPO ? '🔔 可冲IPO!' : (vc > 0 ? '去融资/扩产' : (canLaunch ? '可注册创业' : '股基理财')),
+        tone: canIPO ? 'badge-warning' : (vc > 0 || ec > 0 ? 'badge-success' : 'badge-primary'),
+        tab: 'finance', sub: vc > 0 || canLaunch ? 'startup' : 'market'
+      });
+    }
+    // 6. 子女成长动态
+    if (s.children.length > 0) {
+      const examKid = s.children.find(c => c.age === 14 || c.age === 17);
+      items.push({
+        icon: '👶', title: `子女成长 (${s.children.length}娃)`,
+        desc: s.children.map(c => `${c.name}(${c.age}岁)`).join('、'),
+        tag: examKid ? `⚡ ${examKid.name}备考中` : '调整教育',
+        tone: examKid ? 'badge-warning' : 'badge-success',
+        tab: 'children', sub: ''
+      });
+    }
+    return items;
+  }
+
   function renderMainTab() {
     const s = state;
     const ev = s.currentEvent || buildQuarterEvent(s);
     const fb = s.flags.lastQuarterFeedback;
     const yr = s.quarter === 1 ? s.flags.lastYearReport : null;
     const cyc = ECONOMY_CYCLES[s.economy];
+    const affairs = buildKeyAffairs(s);
+    const majorHighlights = s.logs.filter(isMajorLog).slice(0, 7);
 
     return `
       <div class="grid grid-main-split gap-4">
@@ -3038,10 +3476,20 @@
             </div>
           ` : ''}
 
+          ${fb && fb.incident ? `
+            <div class="card p-3 space-y-1 text-xs" style="border-color:${fb.incident.good ? 'var(--success-border)' : 'var(--error-border)'};background:${fb.incident.good ? 'var(--success-soft)' : 'var(--error-soft)'};">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <strong class="${fb.incident.good ? 'text-success' : 'text-error'}">${fb.incident.good ? '✨ 随机奇遇' : '⚠️ 突发意外/事故'}：${escapeHtml(fb.incident.title)}</strong>
+                <span class="badge ${fb.incident.good ? 'badge-success' : 'badge-error'}">${escapeHtml(fb.incident.impact)}</span>
+              </div>
+              <div class="leading-relaxed">${escapeHtml(fb.incident.text)}</div>
+            </div>
+          ` : ''}
+
           ${fb ? `
             <div class="subtle-box p-3 space-y-1 text-xs">
               <div class="flex flex-wrap items-center justify-between gap-2">
-                <strong>上季复盘（${fb.age}岁Q${fb.quarter} · ${escapeHtml(fb.choiceTitle)}）</strong>
+                <strong>上季结果（${fb.age}岁Q${fb.quarter} · ${escapeHtml(fb.choiceTitle)}）</strong>
                 <strong class="tabular ${fb.nwDiff >= 0 ? 'text-success' : 'text-error'}">
                   ${fb.nwDiff >= 0 ? '+' : ''}${fmtMoney(fb.nwDiff)}
                 </strong>
@@ -3055,10 +3503,10 @@
           ` : ''}
 
           <!-- 当季核心抉择卡 -->
-          <div class="card p-4 space-y-3">
+          <div class="card p-4 space-y-3" style="${ev.tone === 'bad' ? 'border-color:var(--error-border);' : (ev.tone === 'good' ? 'border-color:var(--success-border);' : '')}">
             <div class="space-y-1">
               <div class="flex items-center justify-between gap-2">
-                <span class="badge ${ev.isMilestone ? 'badge-warning' : 'badge-primary'}">${escapeHtml(ev.badge)}</span>
+                <span class="badge ${ev.tone === 'bad' ? 'badge-error' : (ev.tone === 'good' ? 'badge-success' : (ev.isMilestone ? 'badge-warning' : 'badge-primary'))}">${escapeHtml(ev.badge)}</span>
                 <span class="text-xs muted tabular">人生进度 ${s.age} / 100 岁</span>
               </div>
               <h2 class="text-lg font-bold" style="margin:6px 0 4px;">${escapeHtml(ev.title)}</h2>
@@ -3097,26 +3545,54 @@
           </div>
         </div>
 
-        <!-- 实时履历时间轴 -->
-        <div class="card p-4 space-y-3">
-          <div class="flex items-center justify-between divider-b">
-            <h3 class="text-sm font-bold" style="margin:0;">📖 人生履历记录</h3>
-            <span class="text-xs muted">共 ${s.logs.length} 条</span>
-          </div>
-          <div class="log-scroll space-y-2">
-            ${s.logs.slice(0, 36).map(log => `
-              <div class="subtle-box p-3 space-y-1 text-xs">
-                <div class="flex items-center justify-between gap-2">
-                  <div class="flex items-center gap-1 min-w-0">
-                    <span class="badge ${['里程碑', '成就', '敲钟上市'].includes(log.tag) ? 'badge-warning' : 'badge-primary'}">${escapeHtml(log.tag)}</span>
-                    <strong class="truncate">${escapeHtml(log.title)}</strong>
+        <!-- 重要人生事件与要事直达看板（取代原本的普通流水履历！） -->
+        <div class="space-y-3">
+          <div class="card p-4 space-y-3">
+            <div class="flex items-center justify-between divider-b">
+              <h3 class="text-sm font-bold" style="margin:0;">🌟 人生重要事务（点卡片直达办理）</h3>
+              <span class="text-xs muted">房/车/配偶/工作/创业</span>
+            </div>
+            <div class="grid grid-auto-2 gap-2">
+              ${affairs.map(a => `
+                <button onclick="${a.action === 'career' ? 'window.LIFE.openCareerModal()' : `window.LIFE.jumpTo('${a.tab}','${a.sub || ''}')`}" class="choice-card" style="padding:10px 11px;gap:4px;">
+                  <div class="flex items-center justify-between gap-1 w-full">
+                    <span class="font-bold text-xs">${a.icon} ${a.title}</span>
+                    <span class="badge ${a.tone}" style="font-size:11px;padding:1px 6px;">${escapeHtml(a.tag)}</span>
                   </div>
-                  <span class="muted tabular shrink-0">${log.age}岁Q${log.quarter}</span>
-                </div>
-                <div class="muted leading-relaxed">${escapeHtml(log.text)}</div>
-                ${log.deltas ? `<div class="text-primary font-semibold">${escapeHtml(log.deltas)}</div>` : ''}
+                  <div class="text-xs muted truncate w-full">${escapeHtml(a.desc)}</div>
+                </button>
+              `).join('')}
+            </div>
+          </div>
+
+          <div class="card p-4 space-y-3">
+            <div class="flex items-center justify-between divider-b">
+              <h3 class="text-sm font-bold" style="margin:0;">📌 本世重要大事记</h3>
+              <button onclick="window.LIFE.jumpTo('chronicle','logs')" class="btn btn-ghost btn-sm" style="padding:3px 9px;">完整履历 →</button>
+            </div>
+            ${majorHighlights.length === 0 ? `
+              <div class="subtle-box p-3 text-xs muted">买房、买车、婚恋、升职、创业上市及重大意外都会精选展示在这里。</div>
+            ` : `
+              <div class="space-y-2">
+                ${majorHighlights.map(log => {
+                  const badgeCls = ['突发意外', '意外事故', '财务预警', '离婚', '生离死别', '危机考验'].includes(log.tag)
+                    ? 'badge-error'
+                    : (['意外奇遇', '天降横财', '敲钟上市', '成就', '职场晋升'].includes(log.tag) ? 'badge-warning' : 'badge-primary');
+                  return `
+                    <div class="subtle-box p-3 space-y-1 text-xs">
+                      <div class="flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-1 min-w-0">
+                          <span class="badge ${badgeCls}">${escapeHtml(log.tag)}</span>
+                          <strong class="truncate">${escapeHtml(log.title)}</strong>
+                        </div>
+                        <span class="muted tabular shrink-0">${log.age}岁Q${log.quarter}</span>
+                      </div>
+                      <div class="muted leading-relaxed">${escapeHtml(log.text)}</div>
+                    </div>
+                  `;
+                }).join('')}
               </div>
-            `).join('')}
+            `}
           </div>
         </div>
       </div>
@@ -3620,32 +4096,93 @@
 
   function renderChronicleTab() {
     const s = state, hof = getHallOfFame();
-    return `
-      <div class="space-y-4">
-        <div class="grid grid-chart-split gap-4">
-          <div class="card p-4 space-y-2">
-            <div class="flex justify-between text-xs"><strong class="text-sm">📈 人生净资产曲线</strong><span class="muted tabular">巅峰 ${fmtMoney(Math.max(calcNetWorth(s), s.flags.peakNetWorth))}</span></div>
-            <canvas id="wealth-chart" class="w-full" style="height:200px;display:block;"></canvas>
-          </div>
-          <div class="card p-4 flex flex-col items-center space-y-2">
-            <strong class="text-sm" style="align-self:flex-start;">🕸️ 五维能力雷达</strong>
-            <canvas id="radar-chart" width="230" height="200" style="display:block;"></canvas>
-          </div>
-        </div>
+    const sub = s.chronicleSubTab || 'logs';
+    const filter = s.logFilter || 'all';
 
+    let body = '';
+    if (sub === 'logs') {
+      const filteredLogs = s.logs.filter(log => {
+        if (filter === 'all') return true;
+        if (filter === 'major') return isMajorLog(log);
+        if (filter === 'wealth') return ['置业买房', '房产出售', '喜提爱车', '实体投资', '创业启航', '融资捷报', '敲钟上市', '并购退出', '借贷', '债务', '理财', '房产大事', '车产大事', '创业大事'].includes(log.tag);
+        if (filter === 'family') return ['脱单啦', '步入婚姻', '离婚', '喜得贵子', '双胞胎', '子女升学', '子女高考', '子女就业', '家有喜事', '含饴弄孙', '代际托举', '家庭', '亲情', '生离死别', '伴侣大事'].includes(log.tag);
+        if (filter === 'accident') return ['突发意外', '意外事故', '意外奇遇', '天降横财', '财务预警', '危机考验'].includes(log.tag);
+        return true;
+      });
+
+      body = `
         <div class="card p-4 space-y-3">
-          <strong class="text-sm">🏆 人生成就墙（已解锁 ${s.achievements.length} / ${ACHIEVEMENTS.length}）</strong>
-          <div class="grid grid-ach gap-2 text-xs">
-            ${ACHIEVEMENTS.map(a => {
-              const ok = s.achievements.includes(a.id);
-              return `<div class="${ok ? 'badge-primary' : 'subtle-box'}" style="padding:10px;border-radius:10px;opacity:${ok ? '1' : '0.58'};"><div class="font-bold">${a.icon} ${a.name}</div><div style="margin-top:4px;opacity:0.86;">${a.desc}</div></div>`;
-            }).join('')}
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <strong class="text-sm">📖 完整人生履历（共 ${s.logs.length} 条记录）</strong>
+            <div class="subtabs">
+              ${[
+                ['all', '全部'],
+                ['major', '🌟 重大大事'],
+                ['wealth', '🏠 房车投资创业'],
+                ['family', '❤️ 伴侣子女'],
+                ['accident', '⚡ 意外与奇遇']
+              ].map(([id, lbl]) => `
+                <button onclick="window.LIFE.setLogFilter('${id}')" class="btn btn-sm ${filter === id ? 'btn-primary' : 'btn-ghost'}">${lbl}</button>
+              `).join('')}
+            </div>
+          </div>
+
+          ${filteredLogs.length === 0 ? `
+            <div class="subtle-box p-4 text-center text-xs muted">当前分类下还没有记录，随着人生推进会自动归档在这里。</div>
+          ` : `
+            <div class="space-y-2">
+              ${filteredLogs.map(log => {
+                const badgeCls = ['突发意外', '意外事故', '财务预警', '离婚', '生离死别', '危机考验'].includes(log.tag)
+                  ? 'badge-error'
+                  : (['意外奇遇', '天降横财', '敲钟上市', '成就', '里程碑', '职场晋升'].includes(log.tag) ? 'badge-warning' : 'badge-primary');
+                return `
+                  <div class="subtle-box p-3 space-y-1 text-xs">
+                    <div class="flex items-center justify-between gap-2">
+                      <div class="flex items-center gap-1 min-w-0">
+                        <span class="badge ${badgeCls}">${escapeHtml(log.tag)}</span>
+                        <strong class="truncate">${escapeHtml(log.title)}</strong>
+                      </div>
+                      <span class="muted tabular shrink-0">${log.age}岁 Q${log.quarter}${SEASON_TAG[log.quarter]}</span>
+                    </div>
+                    <div class="muted leading-relaxed">${escapeHtml(log.text)}</div>
+                    ${log.deltas ? `<div class="text-primary font-semibold">${escapeHtml(log.deltas)}</div>` : ''}
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          `}
+        </div>
+      `;
+    } else if (sub === 'charts') {
+      body = `
+        <div class="space-y-4">
+          <div class="grid grid-chart-split gap-4">
+            <div class="card p-4 space-y-2">
+              <div class="flex justify-between text-xs"><strong class="text-sm">📈 人生净资产曲线</strong><span class="muted tabular">巅峰 ${fmtMoney(Math.max(calcNetWorth(s), s.flags.peakNetWorth))}</span></div>
+              <canvas id="wealth-chart" class="w-full" style="height:200px;display:block;"></canvas>
+            </div>
+            <div class="card p-4 flex flex-col items-center space-y-2">
+              <strong class="text-sm" style="align-self:flex-start;">🕸️ 五维能力雷达</strong>
+              <canvas id="radar-chart" width="230" height="200" style="display:block;"></canvas>
+            </div>
+          </div>
+
+          <div class="card p-4 space-y-3">
+            <strong class="text-sm">🏆 人生成就墙（已解锁 ${s.achievements.length} / ${ACHIEVEMENTS.length}）</strong>
+            <div class="grid grid-ach gap-2 text-xs">
+              ${ACHIEVEMENTS.map(a => {
+                const ok = s.achievements.includes(a.id);
+                return `<div class="${ok ? 'badge-primary' : 'subtle-box'}" style="padding:10px;border-radius:10px;opacity:${ok ? '1' : '0.58'};"><div class="font-bold">${a.icon} ${a.name}</div><div style="margin-top:4px;opacity:0.86;">${a.desc}</div></div>`;
+              }).join('')}
+            </div>
           </div>
         </div>
-
-        ${hof.length ? `
-          <div class="card p-4 space-y-2">
-            <strong class="text-sm">📜 历世荣誉榜</strong>
+      `;
+    } else {
+      body = `
+        <div class="card p-4 space-y-2">
+          <strong class="text-sm">🏆 历世荣誉殿堂（共 ${hof.length} 世）</strong>
+          ${hof.length === 0 ? `<div class="subtle-box p-4 text-center text-xs muted">完成一世人生后，评分与战绩将自动铭刻于此。</div>` : `
             <div class="table-wrap">
               <table class="data-table">
                 <thead><tr><th>姓名/称号</th><th>出身</th><th>享年</th><th>峰值净资产</th><th class="text-right">评分</th></tr></thead>
@@ -3654,8 +4191,23 @@
                 </tbody>
               </table>
             </div>
-          </div>
-        ` : ''}
+          `}
+        </div>
+      `;
+    }
+
+    return `
+      <div class="space-y-3">
+        <div class="subtabs">
+          ${[
+            ['logs', `📖 人生履历 (${s.logs.length})`],
+            ['charts', `📈 图表与成就 (${s.achievements.length}/${ACHIEVEMENTS.length})`],
+            ['hof', `🏆 历世荣誉榜 (${hof.length})`]
+          ].map(([id, lbl]) => `
+            <button onclick="window.LIFE.setChronicleSub('${id}')" class="btn btn-sm ${sub === id ? 'btn-primary' : 'btn-ghost'}">${lbl}</button>
+          `).join('')}
+        </div>
+        ${body}
       </div>
     `;
   }
@@ -3887,6 +4439,17 @@
     setTab: (id) => { if (state) { state.tab = id; window.scrollTo(0, 0); render(); } },
     setFinanceSub: (id) => { if (state) { state.financeSubTab = id; render(); } },
     setShopSub: (id) => { if (state) { state.shopSubTab = id; render(); } },
+    setChronicleSub: (id) => { if (state) { state.chronicleSubTab = id; render(); } },
+    setLogFilter: (f) => { if (state) { state.logFilter = f; render(); } },
+    jumpTo: (tab, sub) => {
+      if (!state) return;
+      state.tab = tab;
+      if (tab === 'finance' && sub) state.financeSubTab = sub;
+      if (tab === 'shop' && sub) state.shopSubTab = sub;
+      if (tab === 'chronicle' && sub) state.chronicleSubTab = sub;
+      window.scrollTo(0, 0);
+      render();
+    },
     choose: (idx) => executeChoice(idx),
     fastForwardYear,
     fastForwardToMilestone,
