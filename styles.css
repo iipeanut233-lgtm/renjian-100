@@ -613,3 +613,93 @@ table.data-table td { padding: 9px 10px 9px 0; border-bottom: 1px solid var(--bo
 }
 .detail-link:hover { color: var(--primary); text-decoration: underline; }
 
+/* =========================================================================
+   v3.0 身材颜值状态条 · 日常休闲卡片 · 幸运彩票彩球与奖池横幅
+   ========================================================================= */
+.body-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+@media (max-width: 560px) {
+  .body-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.body-chip {
+  background: var(--subtle);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 6px 9px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+}
+.energy-pips {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.energy-pip {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--border);
+  border: 1px solid var(--border-strong);
+}
+.energy-pip.on {
+  background: var(--primary);
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2px var(--primary-soft);
+}
+.daily-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.daily-card:hover {
+  border-color: var(--primary-border);
+  box-shadow: var(--shadow-sm);
+}
+.lotto-hero {
+  background: linear-gradient(135deg, var(--error-soft) 0%, var(--warning-soft) 55%, var(--card) 100%);
+  border: 1.5px solid var(--warning-border);
+  border-radius: 15px;
+  padding: 14px 16px;
+  box-shadow: var(--shadow-sm);
+}
+.ball-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.lotto-ball {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12.5px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.14);
+}
+.lotto-ball.red { background: linear-gradient(145deg, #ef4444, #b91c1c); }
+.lotto-ball.blue { background: linear-gradient(145deg, #3b82f6, #1d4ed8); }
+.lotto-ball.hit {
+  outline: 2.5px solid #f59e0b;
+  outline-offset: 2px;
+  transform: scale(1.06);
+}
+.lotto-ball.dim { opacity: 0.42; }
+
+

@@ -391,6 +391,188 @@
     ]
   };
 
+  // =========================================================================
+  // 5. v3.0 日常消费与休闲生活（11大类 31项，深度联动体重/颜值/体能/感情/奇遇）
+  // =========================================================================
+  const DAILY_CATEGORIES = [
+    { id: 'all', label: '全部休闲' },
+    { id: 'fitness', label: '🏋️ 健身' },
+    { id: 'outdoor', label: '🏕️ 户外' },
+    { id: 'cooking', label: '🍳 煮饭' },
+    { id: 'movie', label: '🎬 电影' },
+    { id: 'travel', label: '✈️ 旅游' },
+    { id: 'fishing', label: '🎣 钓鱼' },
+    { id: 'gaming', label: '🎮 游戏' },
+    { id: 'study', label: '📚 看书学习' },
+    { id: 'shopping', label: '🛍️ 购物' },
+    { id: 'party', label: '🎤 娱乐' },
+    { id: 'park', label: '🎡 游乐场' }
+  ];
+
+  const DAILY_ACTIVITIES = [
+    // 🏋️ 健身塑形（体重双向智能塑形：胖了减脂、瘦了增肌！）
+    { id: 'fit_run', cat: 'fitness', icon: '🏃', name: '公园慢跑 + 居家跳绳', price: 0, energy: 1, minAge: 6,
+      desc: '零成本最稳自律！坚持有氧燃脂，甩掉赘肉，气色明显变好。',
+      fx: { health: 3, mood: 2, fit: 6, looks: 1, weightSmart: -0.9 } },
+    { id: 'fit_gym', cat: 'fitness', icon: '🏋️', name: '铁馆撸铁塑形（季卡打卡）', price: 680, energy: 1, minAge: 14,
+      desc: '力量训练雕琢肩背线条！偏胖高效减脂、偏瘦扎实增肌，颜值气质大涨。',
+      fx: { health: 5, charm: 2, mood: 3, fit: 11, looks: 2, weightSmart: 'sculpt' } },
+    { id: 'fit_pt', cat: 'fitness', icon: '💪', name: '明星私教 + 普拉提体态精修', price: 3200, energy: 1, minAge: 16,
+      desc: '1对1定制饮食与体态矫正，告别圆肩驼背，快速练出穿衣显瘦脱衣有肉！',
+      fx: { health: 7, charm: 4, mood: 4, fit: 16, looks: 4, style: 2, weightSmart: 'sculpt_pro' } },
+
+    // 🏕️ 户外探索
+    { id: 'out_bike', cat: 'outdoor', icon: '🚴', name: '城市绿道骑行 30 公里', price: 120, energy: 1, minAge: 8,
+      desc: '迎着晚风在滨江骑行，暴汗减脂又治愈精神内耗。',
+      fx: { health: 4, mood: 5, fit: 7, looks: 1, weightSmart: -0.8 } },
+    { id: 'out_camp', cat: 'outdoor', icon: '⛺', name: '山野精致露营 + 徒步吸氧', price: 980, energy: 1, minAge: 6,
+      desc: '逃离写字楼在星空下围炉煮茶，带伴侣和孩子一起去幸福感翻倍！',
+      fx: { health: 4, mood: 7, eq: 2, fit: 5, looks: 1, weightDelta: -0.5, partnerAff: 6, childBond: 6 } },
+    { id: 'out_climb', cat: 'outdoor', icon: '🏔️', name: '高原徒步 / 雪山户外探险', price: 4800, energy: 2, minAge: 16,
+      desc: '挑战自我极限！体能和意志大幅跃升，还有概率拍出百万点赞日照金山大片！',
+      fx: { health: 6, mood: 10, charm: 3, fit: 14, looks: 2, weightDelta: -1.6 } },
+
+    // 🍳 自己煮饭（厨艺会升级！）
+    { id: 'cook_fit', cat: 'cooking', icon: '🥗', name: '自制低卡减脂轻食餐', price: 180, energy: 1, minAge: 10,
+      desc: '鸡胸肉牛油果配杂粮饭，精准控重不挨饿，皮肤透亮少冒痘！',
+      fx: { health: 4, mood: 2, looks: 2, fit: 3, weightDelta: -1.2 }, special: 'cooking' },
+    { id: 'cook_home', cat: 'cooking', icon: '🍳', name: '钻研硬菜 · 做一桌拿手私房菜', price: 320, energy: 1, minAge: 10,
+      desc: '红烧肉清蒸鱼热气腾腾！厨艺越高越省钱，家人伴侣吃了直夸赞！',
+      fx: { health: 3, mood: 5, eq: 2, weightDelta: 0.4, partnerAff: 7, childBond: 6, parentRel: 6 }, special: 'cooking' },
+    { id: 'cook_bake', cat: 'cooking', icon: '🍰', name: '周末烘焙甜品 + 手冲咖啡', price: 260, energy: 1, minAge: 10,
+      desc: '满屋黄油香气超治愈！送同事朋友人缘爆棚，不过小心热量超标哦~',
+      fx: { mood: 7, charm: 2, eq: 2, weightDelta: 0.9 }, special: 'cooking' },
+
+    // 🎬 电影观影
+    { id: 'mov_normal', cat: 'movie', icon: '🎬', name: '看场口碑院线大片 + 爆米花', price: 110, energy: 1, minAge: 4,
+      desc: '在黑暗影厅里沉浸两小时，暂时忘记作业、KPI和房贷。',
+      fx: { mood: 5, eq: 1, weightDelta: 0.3, partnerAff: 4, childBond: 4 }, special: 'movie' },
+    { id: 'mov_imax', cat: 'movie', icon: '🍿', name: 'IMAX 巨幕激光厅 + 浪漫晚餐', price: 680, energy: 1, minAge: 14,
+      desc: '视听拉满的约会与犒劳套餐，情调到位、感情迅速升温！',
+      fx: { mood: 8, charm: 2, eq: 2, weightDelta: 0.5, partnerAff: 8 }, special: 'movie' },
+
+    // ✈️ 旅游出行
+    { id: 'trv_near', cat: 'travel', icon: '🚄', name: '高铁周边古镇周末短途游', price: 1200, energy: 1, minAge: 5,
+      desc: '说走就走换个城市吃美食逛老街，花小钱大回血！',
+      fx: { mood: 8, health: 2, eq: 2, looks: 1, partnerAff: 6, childBond: 6 }, special: 'travel' },
+    { id: 'trv_china', cat: 'travel', icon: '✈️', name: '国内名山大川 / 海岛深度游', price: 6800, energy: 2, minAge: 8,
+      desc: '云南风花雪月、新疆伊犁或三亚看海，眼界心胸全面打开！',
+      fx: { mood: 12, health: 4, charm: 3, eq: 3, looks: 2, weightDelta: -0.4, partnerAff: 10, childBond: 9 }, special: 'travel' },
+    { id: 'trv_world', cat: 'travel', icon: '🌍', name: '出境头等舱环球主题之旅', price: 32000, energy: 2, minAge: 16,
+      desc: '极光冰岛、阿尔卑斯或南极邮轮！高光人生体验，计入「环游世界」成就！',
+      fx: { mood: 18, health: 4, charm: 6, eq: 5, intellect: 3, looks: 3, partnerAff: 14, childBond: 12 }, special: 'travel_world' },
+
+    // 🎣 休闲钓鱼（空军 vs 爆护大物！）
+    { id: 'fish_wild', cat: 'fishing', icon: '🎣', name: '水库野河台钓（老哥修心局）', price: 160, energy: 1, minAge: 10,
+      desc: '守着浮漂放空一下午！可能喜提「空军」笑料，也可能拉上十斤大青鱼！',
+      fx: { mood: 5, health: 2, fit: 2, weightDelta: -0.2 }, special: 'fishing_wild' },
+    { id: 'fish_sea', cat: 'fishing', icon: '🚤', name: '包艇出海路亚深海海钓', price: 3600, energy: 2, minAge: 18,
+      desc: '乘风破浪搏击大海！运气好钓获石斑/蓝鳍金枪鱼，直接卖钱震撼朋友圈！',
+      fx: { mood: 9, health: 4, charm: 3, eq: 2, fit: 6, weightDelta: -0.6 }, special: 'fishing_sea' },
+
+    // 🎮 电子游戏（解压神器，但久坐易长肉）
+    { id: 'game_rank', cat: 'gaming', icon: '🎮', name: '约兄弟排位开黑 + 熬夜上分', price: 60, energy: 1, minAge: 6,
+      desc: '连胜爽翻天、连跪气笑！极度解压，但久坐配肥宅快乐水容易悄悄发福哦~',
+      fx: { mood: 7, eq: 1, health: -1, looks: -1, fit: -3, weightDelta: 0.8 }, special: 'gaming' },
+    { id: 'game_aaa', cat: 'gaming', icon: '🕹️', name: '入手年度 3A 殿堂大作沉浸通关', price: 398, energy: 1, minAge: 10,
+      desc: '电影级剧情与宏大世界观，审美与脑洞双双拉满，周末极致享受！',
+      fx: { mood: 9, intellect: 2, weightDelta: 0.5 }, special: 'gaming' },
+    { id: 'game_vr', cat: 'gaming', icon: '🥽', name: 'VR 体感音游 + 主机客厅派对', price: 1800, energy: 1, minAge: 8,
+      desc: '边挥舞光剑边暴汗燃脂！快乐不长胖，带家人朋友一起玩超嗨！',
+      fx: { mood: 9, health: 3, fit: 5, weightDelta: -0.5, partnerAff: 5, childBond: 7 }, special: 'gaming' },
+
+    // 📚 看书学习充电
+    { id: 'edu_book', cat: 'study', icon: '📖', name: '安静泡书店 / 读完两本经典好书', price: 120, energy: 1, minAge: 5,
+      desc: '腹有诗书气自华！零压力稳稳涨智力、提气质，顺便平复浮躁心态。',
+      fx: { intellect: 4, mood: 3, charm: 1, studyEffort: 3 }, special: 'study' },
+    { id: 'edu_course', cat: 'study', icon: '🎓', name: '报名硬核技能/商业金融进阶课', price: 2400, energy: 1, minAge: 15,
+      desc: '系统进修AI、财务或口才谈判，直接提升学习底蕴、职场绩效与投资认知！',
+      fx: { intellect: 6, eq: 3, mood: 1, studyEffort: 6 }, special: 'study_pro' },
+
+    // 🛍️ 逛街购物（衣品护肤直接拉升颜值与魅力！）
+    { id: 'shop_cloth', cat: 'shopping', icon: '👕', name: '换季潮流穿搭 + 换个帅气/精致发型', price: 1500, energy: 1, minAge: 10,
+      desc: '人靠衣装！从头到脚清爽改造，照镜子自信爆棚，回头率立竿见影！',
+      fx: { looks: 4, charm: 4, mood: 5, style: 6 }, special: 'shopping' },
+    { id: 'shop_skin', cat: 'shopping', icon: '✨', name: '专业皮肤管理 / 抗衰轻医美保养', price: 6800, energy: 1, minAge: 18,
+      desc: '告别暗沉黑眼圈与法令纹！高强度加班族和中年逆龄冻龄的秘密武器！',
+      fx: { looks: 7, charm: 5, mood: 5, style: 10 }, special: 'shopping' },
+    { id: 'shop_lux', cat: 'shopping', icon: '⌚', name: '入手轻奢腕表 / 高定珠宝箱包', price: 28000, energy: 1, minAge: 18,
+      desc: '出入商务场合与高端社交局的硬核门面，气质、魅力与谈生意底气全拉满！',
+      fx: { looks: 5, charm: 8, eq: 4, mood: 7, style: 14, partnerAff: 8 }, special: 'shopping' },
+
+    // 🎤 休闲娱乐社交
+    { id: 'ent_ktv', cat: 'party', icon: '🎤', name: '周末 KTV 飙歌 / 剧本杀桌游局', price: 380, energy: 1, minAge: 14,
+      desc: '在欢声笑语里快速破冰扩列，情商魅力一起涨，单身还有机会结识新缘分！',
+      fx: { mood: 7, eq: 4, charm: 2, weightDelta: 0.4 }, special: 'party' },
+    { id: 'ent_spa', cat: 'party', icon: '♨️', name: '高端温泉汗蒸 + 泰式精油 SPA', price: 980, energy: 1, minAge: 16,
+      desc: '996打工人的续命天堂！按完通体舒畅，疲惫清零、健康气色双重回血！',
+      fx: { health: 6, mood: 8, looks: 2, weightDelta: -0.2 }, special: 'party' },
+    { id: 'ent_live', cat: 'party', icon: '🎸', name: '抢票看顶流演唱会 / 音乐节蹦迪', price: 1680, energy: 1, minAge: 14,
+      desc: '全场大合唱热泪盈眶！极致释放情绪压力，连蹦三小时还能顺便燃脂！',
+      fx: { mood: 11, charm: 3, eq: 2, fit: 3, weightDelta: -0.5, partnerAff: 7 }, special: 'party' },
+
+    // 🎡 游乐场主题公园
+    { id: 'park_local', cat: 'park', icon: '🎢', name: '本地欢乐谷过山车大摆锤狂欢', price: 360, energy: 1, minAge: 5,
+      desc: '在百米高空尖叫把烦恼全甩飞！暴走两万步还悄悄瘦了一圈！',
+      fx: { mood: 9, health: 2, fit: 3, weightDelta: -0.5, partnerAff: 6, childBond: 8 }, special: 'park' },
+    { id: 'park_vip', cat: 'park', icon: '🏰', name: '顶级主题乐园尊享 VIP 免排队日', price: 3800, energy: 1, minAge: 4,
+      desc: '刷爆所有热门项目外加烟花秀前排！约会表白、陪娃圆梦的天花板体验！',
+      fx: { mood: 13, charm: 3, looks: 1, weightDelta: -0.4, partnerAff: 12, childBond: 14 }, special: 'park' },
+    { id: 'park_water', cat: 'park', icon: '🌊', name: '夏日水上世界 / 室内冰雪滑道', price: 520, energy: 1, minAge: 5,
+      desc: '清凉刺激一整天！秀出好身材的同时体能和快乐值一起飙升！',
+      fx: { mood: 9, health: 3, fit: 5, weightDelta: -0.7, partnerAff: 6, childBond: 8 }, special: 'park' }
+  ];
+
+  // =========================================================================
+  // 6. v3.0 幸运彩票站（刮刮乐 + 双色球头奖梦 + 体育焦点竞猜）
+  // =========================================================================
+  const SCRATCH_CARDS = [
+    { id: 'sc20', name: '喜相逢 · 福星高照', price: 20, maxPrize: 250000, icon: '🧧',
+      desc: '街角小店最火 ¥20 即开票，搏一搏单车变摩托，最高刮出 ¥25万！',
+      tiers: [
+        { p: 0.0007, prize: 250000, label: '🏆 刮出特等奖 ¥25万！' },
+        { p: 0.0045, prize: 10000, label: '🔥 一等奖 ¥10,000！' },
+        { p: 0.020, prize: 1000, label: '✨ 幸运中奖 ¥1,000！' },
+        { p: 0.075, prize: 100, label: '🎉 喜中 ¥100！' },
+        { p: 0.16, prize: 40, label: '小赚翻倍 ¥40' },
+        { p: 0.20, prize: 20, label: '保本回血 ¥20' }
+      ]
+    },
+    { id: 'sc50', name: '黄金满贯 · 暴富密码', price: 50, maxPrize: 600000, icon: '🪙',
+      desc: '网红爆款 ¥50 大面值刮刮乐，中奖面更高，最高直接刮走 ¥60万！',
+      tiers: [
+        { p: 0.0008, prize: 600000, label: '🏆 惊天特等奖 ¥60万！' },
+        { p: 0.0055, prize: 25000, label: '🔥 超级大奖 ¥25,000！' },
+        { p: 0.025, prize: 2000, label: '✨ 爆中 ¥2,000！' },
+        { p: 0.085, prize: 200, label: '🎉 喜中 ¥200！' },
+        { p: 0.16, prize: 100, label: '翻倍喜中 ¥100' },
+        { p: 0.18, prize: 50, label: '回本 ¥50' }
+      ]
+    },
+    { id: 'sc100', name: '翡翠至尊 · 百万头奖', price: 100, maxPrize: 1000000, icon: '💎',
+      desc: '土豪专属 ¥100 典藏版，一张定乾坤，最高头奖整整 ¥100万！',
+      tiers: [
+        { p: 0.0009, prize: 1000000, label: '👑 百万特等奖 ¥100万！！' },
+        { p: 0.006, prize: 50000, label: '🔥 巨奖 ¥50,000！' },
+        { p: 0.028, prize: 5000, label: '✨ 大吉 ¥5,000！' },
+        { p: 0.09, prize: 500, label: '🎉 喜中 ¥500！' },
+        { p: 0.16, prize: 200, label: '翻倍 ¥200' },
+        { p: 0.17, prize: 100, label: '保本 ¥100' }
+      ]
+    }
+  ];
+
+  const SPORTS_MATCH_POOL = [
+    { league: '⚽ 欧冠淘汰赛', home: '皇家马德里', away: '曼城', odds: [2.15, 3.35, 2.75] },
+    { league: '🏀 NBA 抢七大战', home: '洛杉矶湖人', away: '波士顿凯尔特人', odds: [2.35, 4.60, 1.85] },
+    { league: '⚽ 英超榜首战', home: '阿森纳', away: '利物浦', odds: [2.25, 3.25, 2.65] },
+    { league: '⚽ 世预赛生死战', home: '国足主场', away: '劲旅客队', odds: [4.20, 3.30, 1.65] },
+    { league: '🎮 全球总决赛S赛', home: 'LPL一号种子', away: 'LCK银河战舰', odds: [2.45, 4.50, 1.80] },
+    { league: '⚽ 西甲国家德比', home: '巴塞罗那', away: '皇家马德里', odds: [2.40, 3.40, 2.45] },
+    { league: '🏀 季后赛西部决赛', home: '丹佛掘金', away: '金州勇士', odds: [1.90, 4.80, 2.30] },
+    { league: '⚽ 意甲米兰德比', home: '国际米兰', away: 'AC米兰', odds: [1.95, 3.35, 3.20] }
+  ];
+
   window.RJ_DATA = {
     FUND_CATEGORIES,
     FUND_CATALOG,
@@ -402,6 +584,10 @@
     STARTUP_CATEGORIES,
     STARTUP_CATALOG,
     STAGE_TITLES,
-    STAGE_CHOICE_POOLS
+    STAGE_CHOICE_POOLS,
+    DAILY_CATEGORIES,
+    DAILY_ACTIVITIES,
+    SCRATCH_CARDS,
+    SPORTS_MATCH_POOL
   };
 })();

@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = 'v2.2.1';
+  const APP_VERSION = 'v3.0.0';
   const AUTO_SAVE_KEY = 'renjian100_autosave_v2';
   const SLOTS_KEY = 'renjian100_slots_v2';
   const HOF_KEY = 'renjian100_hof_v2';
@@ -257,6 +257,28 @@
         { title: '资深独立顾问/小老板', qSalary: 28000 },
         { title: '成熟企业家', qSalary: 50000 }
       ]
+    },
+    media: {
+      id: 'media', name: '自媒体/演艺网红', icon: '🎬', stability: 48, stress: 64, pensionRate: 0.42,
+      desc: '高颜值与高魅力的超级变现赛道！从垂类博主一路干到国民顶流，上限极高。',
+      levels: [
+        { title: '新手短视频博主', qSalary: 18000 },
+        { title: '十万粉垂类达人', qSalary: 46000 },
+        { title: '百万粉头部网红/签约艺人', qSalary: 118000 },
+        { title: '全网现象级顶流/品牌主理人', qSalary: 245000 },
+        { title: '国民偶像/顶级MCN合伙人', qSalary: 450000 }
+      ]
+    },
+    athlete: {
+      id: 'athlete', name: '职业体育/电竞选手', icon: '🏅', stability: 52, stress: 72, pensionRate: 0.58,
+      desc: '靠体能、身高或天赋反应吃饭的热血赛道！巅峰期收入丰厚，32岁后可顺滑转型名帅/解说。',
+      levels: [
+        { title: '青训/二队替补选手', qSalary: 22000 },
+        { title: '职业联赛主力首发', qSalary: 54000 },
+        { title: '全明星核心/国家队成员', qSalary: 125000 },
+        { title: '世界冠军/顶级顶薪巨星', qSalary: 260000 },
+        { title: '传奇名宿/金牌主教练', qSalary: 185000 }
+      ]
     }
   };
 
@@ -272,6 +294,10 @@
   const STARTUP_CATALOG = RJ.STARTUP_CATALOG || [];
   const STAGE_TITLES = RJ.STAGE_TITLES || {};
   const STAGE_CHOICE_POOLS = RJ.STAGE_CHOICE_POOLS || {};
+  const DAILY_CATEGORIES = RJ.DAILY_CATEGORIES || [];
+  const DAILY_ACTIVITIES = RJ.DAILY_ACTIVITIES || [];
+  const SCRATCH_CARDS = RJ.SCRATCH_CARDS || [];
+  const SPORTS_MATCH_POOL = RJ.SPORTS_MATCH_POOL || [];
 
   const HOUSE_CATALOG = [
     { id: 'studio', name: '市区老破小一居室', basePrice: 680000, rentRate: 0.0055, schoolBonus: 2, moodBonus: 2, charmBonus: 2, desc: '45㎡温馨上车盘，告别房东涨租，人生第一个属于自己的家。' },
@@ -341,7 +367,14 @@
     { id: 'anti_scam', name: '人间清醒', icon: '🛡️', desc: '识破晚年保健品/熟人画饼骗局' },
     { id: 'world_traveler', name: '环游世界', icon: '✈️', desc: '累计完成3次以上环球深度度假' },
     { id: 'second_chance', name: '逆风翻盘', icon: '⚡', desc: '高四复读后成功考入一本以上名校' },
-    { id: 'perfect_life', name: '步行街满分', icon: '💯', desc: '人生终局获得9.5分以上极高评价' }
+    { id: 'perfect_life', name: '步行街满分', icon: '💯', desc: '人生终局获得9.5分以上极高评价' },
+    { id: 'lottery_jackpot', name: '天选彩神', icon: '🎰', desc: '购买彩票喜中百万级以上改变命运大奖' },
+    { id: 'fitness_god', name: '逆龄健神', icon: '💪', desc: '体能突破85且保持匀称健美身材' },
+    { id: 'looks_peak', name: '绝世神颜', icon: '✨', desc: '个人颜值突破92惊艳全场' },
+    { id: 'media_star', name: '顶流巨星', icon: '🎬', desc: '在自媒体/演艺赛道成为现象级顶流' },
+    { id: 'city_mover', name: '跨城逐梦', icon: '🚄', desc: '人生中完成跨城市迁居改写命运轨迹' },
+    { id: 'chef_master', name: '中华小当家', icon: '🍳', desc: '自己动手下厨累计8次以上厨艺登峰' },
+    { id: 'fishing_king', name: '永不空军', icon: '🎣', desc: '钓鱼拉上稀世传奇巨物震撼钓友圈' }
   ];
 
   // =========================================================================
@@ -416,10 +449,13 @@
       }
     }
 
+    const adultHeightPot = cfg.adultHeightPot || (gender === '男' ? randInt(167, 190) : randInt(155, 176));
+    const baseLooks = cfg.baseLooks || clamp(roundInt(baseStats.charm * 0.55 + randInt(24, 48) + (origin.key === 'tycoon' ? 4 : 0)), 44, 93);
+
     return {
       name, gender, birthYear: cfg.birthYear || randInt(1996, 2004),
       city, origin, fatherJob, motherJob, familyAnnualIncome, familyAssets,
-      talents, stats: baseStats
+      talents, stats: baseStats, adultHeightPot, baseLooks
     };
   }
 
@@ -444,7 +480,7 @@
       phase: 'playing',
       tab: 'main',
       financeSubTab: 'bank',
-      shopSubTab: 'house',
+      shopSubTab: 'daily',
       age: 0,
       quarter: 1,
       birthYear: draft.birthYear,
@@ -455,6 +491,17 @@
       name: draft.name,
       gender: draft.gender,
       city: draft.city,
+      body: {
+        height: 50.5,
+        adultHeightPot: draft.adultHeightPot || (draft.gender === '男' ? randInt(167, 190) : randInt(155, 176)),
+        weight: 3.4,
+        baseLooks: draft.baseLooks || clamp(roundInt(draft.stats.charm * 0.55 + randInt(24, 48)), 44, 93),
+        looks: draft.baseLooks || clamp(roundInt(draft.stats.charm * 0.55 + randInt(24, 48)), 44, 93),
+        peakLooks: draft.baseLooks || 70,
+        peakHeight: 50.5,
+        fitScore: clamp(roundInt(draft.stats.health * 0.65), 30, 80),
+        styleBonus: 0
+      },
       origin: {
         ...draft.origin,
         fatherJob: draft.fatherJob,
@@ -606,7 +653,8 @@
     '脱单啦', '步入婚姻', '离婚', '伴侣大事', '喜得贵子', '双胞胎', '子女升学',
     '子女高考', '子女就业', '家有喜事', '含饴弄孙', '代际托举', '生离死别', '继承',
     '职场晋升', '职场大事', '职业转轨', '退休', '实体投资', '创业', '创业启航', '创业大事',
-    '融资捷报', '敲钟上市', '并购退出', '天降横财', '突发意外', '意外事故',
+    '融资捷报', '敲钟上市', '并购退出', '天降横财', '幸运大奖', '命运拐点', '跨城迁居',
+    '海外留学', '爆红出圈', '家庭巨变', '突发意外', '意外事故',
     '意外奇遇', '危机考验', '财务预警', '成就'
   ]);
 
@@ -645,6 +693,7 @@
     if (s.education.degreeRank >= 8) unlockAch(s, 'top_uni');
     if (s.education.degreeRank >= 10) unlockAch(s, 'phd_done');
     if (s.career.trackId === 'gov' && s.career.level >= 3) unlockAch(s, 'gov_leader');
+    if (s.career.trackId === 'media' && s.career.level >= 3) unlockAch(s, 'media_star');
     if (s.finance.entities.length >= 3) unlockAch(s, 'entity_boss');
     if (s.assets.houses.some(h => h.templateId === 'school3')) unlockAch(s, 'school_house');
     if (s.assets.houses.some(h => h.templateId === 'villa')) unlockAch(s, 'villa_owner');
@@ -657,6 +706,17 @@
     if (s.career.isRetired) unlockAch(s, 'retired_peace');
     if (s.age >= 100) unlockAch(s, 'centenarian');
     if ((s.flags.travelCount || 0) >= 3) unlockAch(s, 'world_traveler');
+    if (s.flags.cityMoved) unlockAch(s, 'city_mover');
+    if (s.lottery && s.lottery.bestWin >= 1000000) unlockAch(s, 'lottery_jackpot');
+    if (s.body) {
+      if (s.body.looks >= 92) unlockAch(s, 'looks_peak');
+      const sh = getBodyShape(s);
+      if (s.body.fitScore >= 85 && (sh.key === 'fit' || sh.key === 'normal')) unlockAch(s, 'fitness_god');
+    }
+    if (s.daily) {
+      if ((s.daily.cookingLv || 0) >= 8) unlockAch(s, 'chef_master');
+      if ((s.daily.fishingBigCatch || 0) >= 1) unlockAch(s, 'fishing_king');
+    }
     if (s.career.hasJob && s.career.trackId && s.career.trackId !== 'freelance') {
       const tr = CAREER_TRACKS[s.career.trackId];
       if (tr && s.career.level >= tr.levels.length - 1) unlockAch(s, 'top_exec');
@@ -752,12 +812,255 @@
     });
   }
 
+  // =========================================================================
+  // 5.1 v3.0 身高·体重·BMI·颜值动态生理引擎
+  // =========================================================================
+  const HEIGHT_CURVE_MALE = [0.285, 0.425, 0.495, 0.545, 0.59, 0.63, 0.665, 0.70, 0.735, 0.768, 0.80, 0.835, 0.875, 0.915, 0.948, 0.972, 0.988, 0.996, 1.0, 1.0];
+  const HEIGHT_CURVE_FEMALE = [0.30, 0.445, 0.52, 0.57, 0.62, 0.66, 0.70, 0.735, 0.77, 0.808, 0.848, 0.89, 0.93, 0.96, 0.98, 0.992, 0.998, 1.0, 1.0, 1.0];
+
+  function getGrowthCurveHeight(age, gender, adultPot) {
+    const a = clamp(Math.floor(age || 0), 0, 19);
+    const curve = gender === '女' ? HEIGHT_CURVE_FEMALE : HEIGHT_CURVE_MALE;
+    return +(adultPot * curve[a]).toFixed(1);
+  }
+
+  function getIdealWeight(age, height, gender) {
+    if (age <= 0) return 3.5;
+    if (age === 1) return 10.2;
+    if (age === 2) return 12.6;
+    const hM = Math.max(0.5, height / 100);
+    if (age < 18) {
+      const targetBmi = 15.2 + clamp((age - 3) * 0.34, 0, 5.2);
+      return +(targetBmi * hM * hM).toFixed(1);
+    }
+    const targetBmi = gender === '女' ? 20.2 : 21.8;
+    return +(targetBmi * hM * hM).toFixed(1);
+  }
+
+  function calcBMI(s) {
+    if (!s || !s.body || !s.body.height) return 21.0;
+    const hM = Math.max(0.5, s.body.height / 100);
+    return +(s.body.weight / (hM * hM)).toFixed(1);
+  }
+
+  function getBodyShape(s) {
+    if (!s || !s.body) return { key: 'normal', label: '匀称标准', tone: 'badge-primary', looksMod: 0, healthMod: 0 };
+    const b = s.body;
+    const bmi = calcBMI(s);
+    if (s.age < 16) {
+      const ideal = getIdealWeight(s.age, b.height, s.gender);
+      const ratio = b.weight / Math.max(3, ideal);
+      if (ratio < 0.84) return { key: 'thin', label: '偏瘦单薄', tone: 'badge-muted', looksMod: -1, healthMod: -1 };
+      if (ratio <= 1.15) return { key: 'normal', label: '成长匀称', tone: 'badge-success', looksMod: 2, healthMod: 1 };
+      if (ratio <= 1.30) return { key: 'chubby', label: '圆润微胖', tone: 'badge-warning', looksMod: -2, healthMod: -1 };
+      return { key: 'fat', label: '偏胖需控糖', tone: 'badge-error', looksMod: -5, healthMod: -2 };
+    }
+    if (bmi < 18.4) return { key: 'thin', label: s.gender === '女' ? '纤细骨感' : '偏瘦单薄', tone: 'badge-muted', looksMod: s.gender === '女' ? 1 : -3, healthMod: -1 };
+    if (bmi <= 23.9) {
+      if ((b.fitScore || 0) >= 65) {
+        return { key: 'fit', label: s.gender === '女' ? '马甲线女神' : '穿衣显瘦型男', tone: 'badge-success', looksMod: 7, healthMod: 2 };
+      }
+      return { key: 'normal', label: '标准匀称', tone: 'badge-primary', looksMod: 2, healthMod: 1 };
+    }
+    if (bmi <= 27.9) {
+      if ((b.fitScore || 0) >= 72) {
+        return { key: 'fit', label: '壮硕肌肉体格', tone: 'badge-primary', looksMod: 2, healthMod: 1 };
+      }
+      return { key: 'chubby', label: '微胖幸福肥', tone: 'badge-warning', looksMod: -4, healthMod: -1 };
+    }
+    if (bmi <= 31.9) return { key: 'fat', label: '明显发福', tone: 'badge-error', looksMod: -10, healthMod: -3 };
+    return { key: 'obese', label: '重度肥胖预警', tone: 'badge-error', looksMod: -16, healthMod: -5 };
+  }
+
+  function recomputeDynamicLooks(s) {
+    if (!s || !s.body) return;
+    const b = s.body;
+    const sh = getBodyShape(s);
+    const age = s.age || 0;
+    let ageMod = 0;
+    if (age >= 16 && age <= 28) ageMod = 3;
+    else if (age > 32 && age <= 52) ageMod = -Math.round((age - 32) * 0.35);
+    else if (age > 52) ageMod = -7 - Math.round((age - 52) * 0.42);
+    // 健身与医美保养抵消自然衰老！
+    if (ageMod < 0) {
+      const antiAge = Math.floor((b.fitScore || 0) / 18) + Math.floor((b.styleBonus || 0) / 6);
+      ageMod = Math.min(0, ageMod + antiAge);
+    }
+    const statMod = Math.round(((s.stats.health - 62) * 0.14) + ((s.stats.mood - 60) * 0.08));
+    const fitMod = Math.round(((b.fitScore || 50) - 50) * 0.14);
+    const styleMod = Math.round((b.styleBonus || 0) * 0.5);
+    const target = clamp(roundInt((b.baseLooks || 65) + sh.looksMod + ageMod + statMod + fitMod + styleMod), 18, 99);
+    // 平滑趋近目标颜值，同时保留主动保养带来的即时提升
+    b.looks = clamp(roundInt(b.looks * 0.45 + target * 0.55), 18, 99);
+    if (b.looks > (b.peakLooks || 0)) b.peakLooks = b.looks;
+  }
+
+  function adjustBody(s, fx) {
+    if (!s || !fx) return '';
+    ensureV22State(s);
+    const b = s.body;
+    const notes = [];
+    const ideal = getIdealWeight(s.age, b.height, s.gender);
+    let wDelta = 0;
+    if (typeof fx.weightDelta === 'number') wDelta += fx.weightDelta;
+    if (typeof fx.weightSmart === 'number') {
+      wDelta += b.weight > ideal * 0.92 ? fx.weightSmart : fx.weightSmart * 0.25;
+    } else if (fx.weightSmart === 'sculpt' || fx.weightSmart === 'sculpt_pro') {
+      const power = fx.weightSmart === 'sculpt_pro' ? 1.7 : 1.1;
+      if (b.weight > ideal + 1.5) wDelta -= power;
+      else if (b.weight < ideal - 2.0) wDelta += power * 0.7;
+      else wDelta -= 0.25;
+    }
+    if (wDelta !== 0) {
+      const minW = s.age < 16 ? Math.max(3, ideal * 0.68) : 36;
+      const maxW = s.age < 16 ? Math.max(12, ideal * 1.65) : 158;
+      const before = b.weight;
+      b.weight = +clamp(b.weight + wDelta, minW, maxW).toFixed(1);
+      const diff = +(b.weight - before).toFixed(1);
+      if (Math.abs(diff) >= 0.1) notes.push(`体重${diff > 0 ? '+' : ''}${diff}kg`);
+    }
+    if (fx.fit) {
+      b.fitScore = clamp(roundInt(b.fitScore + fx.fit), 0, 100);
+      notes.push(`体能${fx.fit > 0 ? '+' : ''}${fx.fit}`);
+      // 成长期锻炼助力多长个儿！
+      if (fx.fit >= 5 && s.age >= 6 && s.age <= 19 && Math.random() < 0.35) {
+        const cap = s.gender === '女' ? 182 : 196;
+        if (b.adultHeightPot < cap) {
+          b.adultHeightPot = +(Math.min(cap, b.adultHeightPot + 0.4)).toFixed(1);
+          b.height = +Math.max(b.height, getGrowthCurveHeight(s.age, s.gender, b.adultHeightPot)).toFixed(1);
+          notes.push('身高潜力↑');
+        }
+      }
+    }
+    if (fx.style) {
+      b.styleBonus = clamp(roundInt((b.styleBonus || 0) + fx.style), 0, 30);
+    }
+    if (fx.looks) {
+      b.baseLooks = clamp(roundInt((b.baseLooks || 65) + Math.round(fx.looks * 0.35)), 35, 96);
+      b.looks = clamp(roundInt(b.looks + fx.looks), 18, 99);
+      if (b.looks > (b.peakLooks || 0)) b.peakLooks = b.looks;
+      notes.push(`颜值${fx.looks > 0 ? '+' : ''}${fx.looks}`);
+    }
+    if (b.height > (b.peakHeight || 0)) b.peakHeight = b.height;
+    return notes.join(' · ');
+  }
+
+  function evolveBodyQuarter(s) {
+    ensureV22State(s);
+    const b = s.body;
+    const ideal = getIdealWeight(s.age, b.height, s.gender);
+    let wDrift = 0;
+    let fitDrift = 0;
+
+    if (s.age < 18) {
+      // 未成年期：随成长自然微调，不会把婴儿期几百克误差放大成巨胖
+      wDrift = (ideal - b.weight) * 0.12 + rand(-0.18, 0.22);
+      const naturalFit = clamp(roundInt(s.stats.health * 0.72), 35, 78);
+      if (b.fitScore < naturalFit) fitDrift = 2;
+      else if (b.fitScore > naturalFit + 8) fitDrift = -1;
+    } else {
+      wDrift = rand(-0.22, 0.30);
+      fitDrift = -1;
+      const tr = s.career.hasJob && !s.career.isRetired ? s.career.trackId : null;
+      if (tr === 'tech' || tr === 'pro') {
+        // 久坐高压过劳肥 + 熬夜消耗颜值
+        wDrift += b.fitScore >= 68 ? rand(-0.1, 0.3) : rand(0.35, 0.95);
+        fitDrift -= 2;
+        if (b.fitScore < 55 && Math.random() < 0.4) b.looks = clamp(b.looks - 1, 18, 99);
+      } else if (tr === 'gov') {
+        wDrift += s.age >= 28 ? rand(0.25, 0.80) : rand(0.05, 0.35);
+        fitDrift -= 1;
+      } else if (tr === 'athlete') {
+        wDrift += b.weight > ideal ? -0.9 : 0.25;
+        fitDrift += 4;
+      } else if (tr === 'media') {
+        wDrift += b.weight > ideal + 2 ? -0.6 : rand(-0.2, 0.2);
+        b.styleBonus = clamp((b.styleBonus || 0) + 1, 0, 30);
+      } else if (s.finance.ventures.length > 0) {
+        wDrift += rand(0.2, 0.75);
+        fitDrift -= 1;
+      } else if (s.career.isRetired) {
+        wDrift += b.fitScore >= 60 ? rand(-0.25, 0.2) : rand(0.1, 0.5);
+      }
+      // 30~58岁新陈代谢变慢，不健身容易自然发福（同时有温和生理上限回拉）
+      if (s.age >= 30 && s.age <= 58 && b.fitScore < 58) wDrift += 0.28;
+      if (b.fitScore >= 70 && b.weight > ideal + 1) wDrift -= 0.7;
+      if (b.weight > ideal * 1.38) wDrift -= 0.35;
+      if (s.stats.mood < 25) wDrift += Math.random() < 0.5 ? 0.65 : -0.75;
+    }
+
+    const minW = s.age < 16 ? Math.max(3, ideal * 0.78) : 38;
+    const maxW = s.age < 16 ? Math.max(12, ideal * 1.35) : 148;
+    b.weight = +clamp(b.weight + wDrift, minW, maxW).toFixed(1);
+    const fitFloor = s.age < 18 ? 30 : Math.min(35, Math.round(s.stats.health * 0.35));
+    b.fitScore = clamp(roundInt(b.fitScore + fitDrift), fitFloor, 100);
+    b.styleBonus = clamp(roundInt((b.styleBonus || 0) - 1), 0, 30);
+
+    recomputeDynamicLooks(s);
+
+    // 体型与颜值反哺健康与魅力
+    const sh = getBodyShape(s);
+    if (s.age >= 18) {
+      if (sh.healthMod < 0 && Math.random() < 0.45) {
+        s.stats.health = clamp(s.stats.health + sh.healthMod, 5, 100);
+      } else if (sh.key === 'fit' && Math.random() < 0.45) {
+        s.stats.health = clamp(s.stats.health + 1, 0, 100);
+      }
+      if (b.looks >= 82 && Math.random() < 0.35) s.stats.charm = clamp(s.stats.charm + 1, 0, 100);
+      if (b.looks <= 38 && Math.random() < 0.35) s.stats.charm = clamp(s.stats.charm - 1, 10, 100);
+    }
+
+    // 刷新本季日常休闲精力与彩票奖池/焦点赛事
+    s.daily.energy = s.daily.maxEnergy || 4;
+    s.lottery.quarterlyBets = 0;
+    s.lottery.jackpotPool = clamp(roundInt(s.lottery.jackpotPool + rand(-6000000, 12000000)), 8000000, 120000000);
+    if (SPORTS_MATCH_POOL.length) {
+      const m = pick(SPORTS_MATCH_POOL);
+      s.lottery.currentMatch = { ...m, id: uid(), betDone: false };
+    }
+  }
+
+  function evolveBodyAnnual(s) {
+    ensureV22State(s);
+    const b = s.body;
+    if (s.age <= 19) {
+      const prevIdeal = Math.max(3.2, getIdealWeight(Math.max(0, s.age - 1), b.height, s.gender));
+      const rawRatio = clamp(b.weight / prevIdeal, 0.84, 1.24);
+      // 抽条长个时会自然淡化部分婴儿肥
+      const dampRatio = 1 + (rawRatio - 1) * 0.72;
+      if (s.age >= 6 && (s.stats.health >= 76 || b.fitScore >= 65) && Math.random() < 0.35) {
+        const cap = s.gender === '女' ? 182 : 196;
+        b.adultHeightPot = +(Math.min(cap, b.adultHeightPot + rand(0.2, 0.5))).toFixed(1);
+      }
+      b.height = getGrowthCurveHeight(s.age, s.gender, b.adultHeightPot);
+      const nextIdeal = getIdealWeight(s.age, b.height, s.gender);
+      b.weight = +(nextIdeal * dampRatio + rand(-0.35, 0.35)).toFixed(1);
+    } else if (s.age >= 62) {
+      const shrink = (b.fitScore >= 65 || s.stats.health >= 75) ? rand(0.04, 0.09) : rand(0.10, 0.20);
+      b.height = +Math.max(138, b.height - shrink).toFixed(1);
+    }
+    if (b.height > (b.peakHeight || 0)) b.peakHeight = b.height;
+    recomputeDynamicLooks(s);
+  }
+
+  function randomLuckyNumbers() {
+    const reds = [];
+    while (reds.length < 6) {
+      const n = randInt(1, 33);
+      if (!reds.includes(n)) reds.push(n);
+    }
+    reds.sort((a, b) => a - b);
+    return { red: reds, blue: randInt(1, 16) };
+  }
+
   function ensureV22State(s) {
     if (!s || !s.finance) return s;
     s.version = APP_VERSION;
     if (!s.flags) s.flags = {};
     if (!Array.isArray(s.flags.recentChoiceIds)) s.flags.recentChoiceIds = [];
     if (!Array.isArray(s.flags.recentEventIds)) s.flags.recentEventIds = [];
+    if (!Array.isArray(s.flags.seenFateIds)) s.flags.seenFateIds = [];
+    if (typeof s.flags.fateCooldown !== 'number') s.flags.fateCooldown = 0;
 
     // 同步 10 只基金（保留旧档持仓与历史）
     const fundMap = new Map((s.finance.funds || []).map(f => [f.id, f]));
@@ -799,6 +1102,59 @@
     }
     for (const v of (s.finance.ventures || [])) {
       if (typeof v.marketingBoost !== 'number') v.marketingBoost = 0;
+    }
+
+    // v3.0 身体（身高、体重、颜值、体能）自动补全与老存档迁移
+    if (!s.body || typeof s.body.height !== 'number') {
+      const pot = s.gender === '女' ? randInt(156, 174) : randInt(168, 188);
+      const h = getGrowthCurveHeight(s.age || 0, s.gender, pot);
+      const w = +(getIdealWeight(s.age || 0, h, s.gender) * rand(0.93, 1.09)).toFixed(1);
+      const baseLooks = clamp(roundInt((s.stats ? s.stats.charm : 60) * 0.65 + randInt(18, 36)), 42, 92);
+      s.body = {
+        height: h,
+        adultHeightPot: pot,
+        weight: w,
+        baseLooks,
+        looks: baseLooks,
+        peakLooks: baseLooks,
+        peakHeight: h,
+        fitScore: clamp(roundInt((s.stats ? s.stats.health : 65) * 0.72), 25, 85),
+        styleBonus: 0
+      };
+      recomputeDynamicLooks(s);
+    }
+
+    // v3.0 日常休闲系统状态
+    if (!s.daily) {
+      s.daily = {
+        energy: 4,
+        maxEnergy: 4,
+        totalCount: 0,
+        counts: {},
+        cookingLv: 0,
+        workoutTotal: 0,
+        fishingBigCatch: 0,
+        lastNote: ''
+      };
+    }
+    if (!s.dailyFilter) s.dailyFilter = 'all';
+
+    // v3.0 幸运彩票站状态
+    if (!s.lottery) {
+      const lucky = randomLuckyNumbers();
+      s.lottery = {
+        totalSpent: 0,
+        totalWon: 0,
+        jackpotCount: 0,
+        bestWin: 0,
+        quarterlyBets: 0,
+        jackpotPool: roundInt(rand(18000000, 68000000)),
+        luckyRed: lucky.red,
+        luckyBlue: lucky.blue,
+        lastDraw: null,
+        history: [],
+        currentMatch: SPORTS_MATCH_POOL.length ? { ...pick(SPORTS_MATCH_POOL), id: uid(), betDone: false } : null
+      };
     }
 
     if (!s.stockFilter) s.stockFilter = 'all';
@@ -1224,6 +1580,8 @@
       s.stats.health = clamp(s.stats.health - decay, 0, 100);
     }
     if (s.age >= 22 && s.stats.mood < 18) s.stats.health = clamp(s.stats.health - 2, 0, 100);
+    if (s.flags && s.flags.fateCooldown > 0) s.flags.fateCooldown -= 1;
+    evolveBodyQuarter(s);
   }
 
   function advanceAnnualAging(s) {
@@ -1322,6 +1680,7 @@
       showToast(`🎉 老宅拆迁大礼包 +${fmtMoney(windfall)}！`, 'success');
     }
 
+    evolveBodyAnnual(s);
     if (s.age >= 18 && s.romance.status === 'single') s.romance.candidates = generateCandidates(s);
     recordYearSnapshot(s);
   }
@@ -1359,6 +1718,7 @@
       const baseInc = fam.key === 'elite' ? rand(90000, 260000) : (fam.key === 'rich' ? rand(55000, 140000) : (fam.key === 'welloff' ? rand(32000, 72000) : (fam.key === 'working' ? rand(20000, 42000) : rand(12000, 26000))));
       const qIncome = roundInt(baseInc * s.city.salaryMult * 0.85);
       const beauty = clamp(randInt(52, 94) + (fam.key === 'elite' ? 6 : 0), 40, 99);
+      const height = targetGender === '女' ? randInt(156, 175) : randInt(169, 189);
       const support = clamp(randInt(48, 86) + per.supportBonus + fam.supportMod + (hasTalent(s, 'family_warmth') ? 6 : 0), 25, 99);
       const channelLabels = {
         mixed: s.age <= 24 ? pick(['大学校园邂逅', '朋友聚会认识', '亲戚牵线介绍', '兴趣社团结识']) : pick(['同事/客户结识', '亲戚介绍相亲', '朋友攒局认识', '相亲角匹配']),
@@ -1367,7 +1727,7 @@
       };
       list.push({
         id: uid(), name: randomFullName(targetGender), gender: targetGender, age: candAge,
-        job: pick(jobsByTier[fam.key]), beauty,
+        job: pick(jobsByTier[fam.key]), beauty, height,
         familyKey: fam.key, familyLabel: fam.label, familyDesc: fam.desc, familyAid: fam.aid,
         quarterlyIncome: qIncome, support,
         personalityKey: per.key, personality: per.name, personalityDesc: per.desc,
@@ -1891,8 +2251,693 @@
     };
   }
 
+  // =========================================================================
+  // 7.5 v3.0 命运拐点引擎（改变城市、职业、阶层、婚恋与人生轨迹的重大突发抉择）
+  // =========================================================================
+  function buildFateTurningEvent(s) {
+    ensureV22State(s);
+    const seen = s.flags.seenFateIds || [];
+    const notSeen = (id) => !seen.includes(id);
+    const markFate = (id) => {
+      if (!s.flags.seenFateIds.includes(id)) s.flags.seenFateIds.push(id);
+      s.flags.fateCooldown = randInt(4, 7);
+    };
+    const moveCity = (st, targetKey) => {
+      const target = CITY_TIERS.find(c => c.key === targetKey);
+      if (!target || target.key === st.city.key) return;
+      const oldMult = st.city.salaryMult || 1;
+      st.city = target;
+      st.flags.cityMoved = true;
+      if (st.career.hasJob && !st.career.isRetired) {
+        st.career.quarterlySalary = roundInt(st.career.quarterlySalary * clamp(target.salaryMult / oldMult, 0.72, 1.55));
+      }
+    };
+
+    // 0. 彩票中百万/千万大奖后的专属人生风暴（优先触发一次！）
+    if (s.flags.wonJackpot && !s.flags.jackpotEventDone) {
+      s.flags.jackpotEventDone = true;
+      return {
+        isMilestone: true, tone: 'good', logTag: '命运拐点', badge: '👑 命运拐点 · 大奖之后的人生风暴',
+        title: '你中彩票超级大奖的消息隐约传开，人生彻底来到十字路口！',
+        desc: '银行卡里多出一串耀眼的零！亲戚群开始试探打听，公司老板还在群里催你周末加班——你打算怎么重启人生？',
+        choices: [
+          {
+            title: '戴头套低调领完奖，直接递辞职信提前财务自由！', tag: '潇洒躺赢',
+            desc: '告别996与职场PUA！转型自由人环游世界、健身保养、靠股息租金吃一辈子！',
+            preview: '转自由人生 · 心态+15 · 健康+6 · 颜值+4',
+            run: (st) => {
+              if (st.career.hasJob && !st.career.isRetired) enterCareer(st, 'freelance', 2);
+              adjustBody(st, { looks: 4, fit: 6 });
+              return { tag: '命运拐点', text: '你潇洒把辞职信甩在桌上，从此看海健身做投资，彻底摆脱打工命运！', deltas: applyStatDelta(st, { mood: 15, health: 6, charm: 4 }) };
+            }
+          },
+          {
+            title: '深藏不露谁也不告诉，继续低调上班当“扫地僧”', tag: '人间清醒',
+            desc: '财不露白最安全！照常打卡领工资，暗中把奖金稳健配置房产与蓝筹红利。',
+            preview: '智力+5 · 情商+6 · 零借钱骚扰',
+            run: (st) => ({ tag: '命运拐点', text: '你换了辆低调代步车照常挤地铁，没人知道工位上这个平静摸鱼的人已是隐形富豪！', deltas: applyStatDelta(st, { intellect: 5, eq: 6, mood: 8 }) })
+          },
+          {
+            title: '豪气拿出 ¥30万 帮扶至亲，顺势拿剩余奖金大干实业！', tag: '仗义豪杰',
+            desc: '回报父母至亲赢得满堂敬重，全家和人脉齐心为你创业护航！',
+            preview: '花¥30万 · 父母/伴侣亲密拉满 · 情商+10',
+            disabled: s.finance.cash < 300000, disabledTip: '现金需≥30万',
+            run: (st) => {
+              st.finance.cash -= 300000;
+              st.parents.relation = clamp(st.parents.relation + 25, 0, 100);
+              if (st.romance.partner) st.romance.partner.affection = clamp(st.romance.partner.affection + 20, 0, 100);
+              return { tag: '命运拐点', text: '你妥善安顿好至亲并立下规矩不再乱借，既赢尽口碑又攒足了商界贵人缘！', deltas: applyStatDelta(st, { eq: 10, charm: 6, mood: 10 }) };
+            }
+          }
+        ]
+      };
+    }
+
+    if (s.age < 7 || (s.flags.fateCooldown || 0) > 0) return null;
+    // 每季约 22% 概率撞上改变命运的大拐点
+    if (Math.random() > 0.22) return null;
+
+    const candidates = [];
+    const b = s.body || { height: 170, weight: 65, looks: 65, fitScore: 50 };
+    const sh = getBodyShape(s);
+
+    // 1. 少年期（8-17岁）：星探 / 省体校 / 少年班三大特招改变人生路线！
+    if (s.age >= 8 && s.age <= 17 && notSeen('teen_scout')) {
+      candidates.push({
+        id: 'teen_scout',
+        build: () => ({
+          isMilestone: true, tone: 'good', logTag: '命运拐点', badge: '⚡ 命运拐点 · 少年伯乐特招',
+          title: '意想不到的伯乐找上门：给你三条截然不同的成长快车道！',
+          desc: `你出众的潜质引起了外界注意（当前颜值 ${b.looks} · 体能 ${b.fitScore} · 智力 ${s.stats.intellect}），家里决定尊重你的选择：`,
+          choices: [
+            {
+              title: '签约星探/少儿MCN拍广告短剧，从小出道攒人气！', tag: '星途启蒙',
+              desc: '提前积累巨量镜头感、颜值保养与可观片酬，未来进军顶流网红/演艺圈事半功倍！',
+              preview: '现金+¥3.5万 · 颜值+5 · 魅力+8 · 智力-2',
+              run: (st) => { st.finance.cash += 35000; adjustBody(st, { looks: 5, style: 6 }); return { tag: '爆红出圈', text: '你接连参演几支爆款广告收获大批小粉丝，银行卡提前躺进 ¥3.5万 片酬！', deltas: applyStatDelta(st, { charm: 8, eq: 4, intellect: -2, mood: 6 }) }; }
+            },
+            {
+              title: '入选省体校/顶级青训营，猛练体格冲击职业体育！', tag: '体育特长',
+              desc: '科学营养配专业特训！身高潜力永久拔高、体能健康飙升，成年可走职业体育高薪线！',
+              preview: '身高潜力+3cm · 体能+18 · 健康+10 · 颜值+3',
+              run: (st) => {
+                st.body.adultHeightPot = +Math.min(st.gender === '女' ? 182 : 196, st.body.adultHeightPot + 3.0).toFixed(1);
+                st.body.height = getGrowthCurveHeight(st.age, st.gender, st.body.adultHeightPot);
+                adjustBody(st, { fit: 18, looks: 3, weightSmart: 'sculpt' });
+                return { tag: '命运拐点', text: '半年专业青训让你脱胎换骨！个头猛蹿一大截，成了全校最耀眼的运动男神/女神！', deltas: applyStatDelta(st, { health: 10, charm: 5, mood: 6 }) };
+              }
+            },
+            {
+              title: '进入顶尖名校“英才少年班/奥赛集训队”！', tag: '学术神童',
+              desc: '直接对接清北教授资源，智力与升学底蕴暴涨，高考降维打击！',
+              preview: '智力+10 · 学习力+18 · 现金奖学金+¥1万',
+              run: (st) => { st.finance.cash += 10000; st.education.studyEffort = clamp(st.education.studyEffort + 18, 0, 100); return { tag: '命运拐点', text: '与全省最聪明的一群同龄人并肩切磋，你的数理思维直接开启降维打击模式！', deltas: applyStatDelta(st, { intellect: 10, mood: 5 }) }; }
+            }
+          ]
+        })
+      });
+    }
+
+    // 2. 少年/青年期（7-22岁）：原生家庭惊天巨变（暴富跃迁 OR 家道中落）
+    if (s.age >= 7 && s.age <= 22 && notSeen('family_shift')) {
+      const isBoom = s.origin.key === 'poor' || s.origin.key === 'working' ? Math.random() < 0.62 : Math.random() < 0.42;
+      candidates.push({
+        id: 'family_shift',
+        build: () => isBoom ? ({
+          isMilestone: true, tone: 'good', logTag: '家庭巨变', badge: '⚡ 命运拐点 · 家族逆天改命',
+          title: '家里突然迎来了时代大红利：父母事业/老宅一夜爆发！',
+          desc: '父母早年押注的小生意意外搭上风口大订单（或祖宅赶上规划补偿），整个家庭的命运齿轮轰然加速！',
+          choices: [
+            {
+              title: '全家果断扩产升级，你顺势接过 ¥25万 成长/投资启动金！', tag: '阶层跃迁',
+              desc: '家庭年入与底蕴翻倍，你手里直接多了大笔自主支配本金！',
+              preview: '现金+¥25万 · 家底暴涨 · 眼界情商+5',
+              run: (st) => {
+                st.finance.cash += 250000;
+                st.origin.annualIncome = roundInt(st.origin.annualIncome * 2.2);
+                st.origin.familyAssets = roundInt(st.origin.familyAssets * 2.4 + 1200000);
+                return { tag: '家庭巨变', text: '一夜之间全家告别捉襟见肘！父母把 ¥25万 交给你练手理财，家境跃升一个大台阶！', deltas: applyStatDelta(st, { eq: 5, mood: 12, charm: 3 }) };
+              }
+            },
+            {
+              title: '建议父母落袋为安买核心区房产，全家稳健守富', tag: '稳健守成',
+              desc: '拒绝盲目扩张，帮父母稳住家业，智力情商大涨且获 ¥8万 奖励！',
+              preview: '现金+¥8万 · 家庭资产稳增 · 智力+4 · 情商+5',
+              run: (st) => {
+                st.finance.cash += 80000;
+                st.origin.familyAssets = roundInt(st.origin.familyAssets * 1.9 + 900000);
+                return { tag: '家庭巨变', text: '你的清醒建议让全家避开后续盲目加杠杆的坑，稳稳锁住了阶层跃迁！', deltas: applyStatDelta(st, { intellect: 4, eq: 5, mood: 9 }) };
+              }
+            }
+          ]
+        }) : ({
+          isMilestone: true, tone: 'bad', logTag: '家庭巨变', badge: '⚠️ 命运拐点 · 家道中落考验',
+          title: '晴天霹雳：父亲给亲戚做担保踩雷，家中积蓄大幅缩水！',
+          desc: '催债电话打到家里，母亲偷偷抹眼泪，原本安稳的家境突然跌入低谷……危机之下，你如何面对？',
+          choices: [
+            {
+              title: '一夜长大！主动省吃俭用兼职分担，磨砺逆商翻盘', tag: '浴火重生',
+              desc: '苦难是最好的老师！家底虽缩水，但你的智商、情商与搞钱斗志彻底觉醒！',
+              preview: '家底减半 · 智力+6 · 情商+8 · 现金+¥1.5万',
+              run: (st) => {
+                st.origin.familyAssets = roundInt(st.origin.familyAssets * 0.42);
+                st.origin.annualIncome = roundInt(st.origin.annualIncome * 0.72);
+                st.finance.cash += 15000;
+                st.parents.relation = clamp(st.parents.relation + 15, 0, 100);
+                return { tag: '家庭巨变', text: '你擦干眼泪替父母分忧并拼命攒下 ¥1.5万，父母抱着你泣不成声，你的格局远超同龄人！', deltas: applyStatDelta(st, { intellect: 6, eq: 8, mood: -4 }) };
+              }
+            },
+            {
+              title: '冷静帮父母梳理债务走法律维权，挽回大半损失！', tag: '硬核破局',
+              desc: '用知识和冷静替家止损，展现惊人担当与商业头脑！',
+              preview: '止损保住75%家底 · 智力+7 · 情商+6',
+              run: (st) => {
+                st.origin.familyAssets = roundInt(st.origin.familyAssets * 0.75);
+                st.parents.relation = clamp(st.parents.relation + 18, 0, 100);
+                return { tag: '家庭巨变', text: '你查清担保漏洞联合律师及时冻结对方资产，成功帮家里保住了大部分家底！', deltas: applyStatDelta(st, { intellect: 7, eq: 6, mood: 3 }) };
+              }
+            }
+          ]
+        })
+      });
+    }
+
+    // 3. 少年举家迁居大城市（6-17岁，非超一线触发）
+    if (s.age >= 6 && s.age <= 17 && s.city.key !== 'tier1' && notSeen('child_city_move')) {
+      const targetCity = s.city.key === 'new1' ? CITY_TIERS[0] : CITY_TIERS[1];
+      candidates.push({
+        id: 'child_city_move',
+        build: () => ({
+          isMilestone: true, tone: 'good', logTag: '跨城迁居', badge: '🚄 命运拐点 · 举家迁居大城',
+          title: `父母迎来调动良机：全家是否迁往「${targetCity.name}」扎根？`,
+          desc: `搬去「${targetCity.name}」意味着更强的教育资源、更高的未来薪资天花板，但生活成本和竞争节奏也会显著提高。`,
+          choices: [
+            {
+              title: `果断举家迁往「${targetCity.name}」，拥抱更大舞台！`, tag: '跃升大城',
+              desc: '改变成长城市！眼界、情商与未来职业上限永久拔高！',
+              preview: `城市→${targetCity.name} · 智力+4 · 情商+4 · 成就解锁`,
+              run: (st) => {
+                moveCity(st, targetCity.key);
+                st.education.studyEffort = clamp(st.education.studyEffort + 6, 0, 100);
+                return { tag: '跨城迁居', text: `一家人拉着行李箱踏上高铁！落户「${targetCity.name}」后，你看到了前所未有的广阔世界！`, deltas: applyStatDelta(st, { intellect: 4, eq: 4, mood: 4 }) };
+              }
+            },
+            {
+              title: '留在家乡熟悉圈子安稳成长，陪伴发小与长辈', tag: '安土重迁',
+              desc: '远离大城市内卷，保留轻松愉快的童年与强健体魄。',
+              preview: '心态+8 · 健康+5 · 父母亲密+6',
+              run: (st) => { st.parents.relation = clamp(st.parents.relation + 6, 0, 100); return { text: '你选择守住熟悉的小城烟火气，日子松弛舒心。', deltas: applyStatDelta(st, { mood: 8, health: 5 }) }; }
+            }
+          ]
+        })
+      });
+    }
+
+    // 4. 青年期（18-26岁）：海外顶级名校留学 Offer 降临！
+    if (s.age >= 18 && s.age <= 26 && notSeen('overseas_study')) {
+      const selfCost = 220000;
+      const canScholar = s.stats.intellect >= 72 || s.education.degreeRank >= 7;
+      candidates.push({
+        id: 'overseas_study',
+        build: () => ({
+          isMilestone: true, tone: 'good', logTag: '海外留学', badge: '🌍 命运拐点 · 世界名校 Offer',
+          title: '邮箱弹出惊喜：QS 前 30 世界顶级名校向你发出录取邀请！',
+          desc: '走出国门看世界，拿下海归名校光环将极大提升你的职场天花板、语言能力与全球人脉！',
+          choices: [
+            {
+              title: canScholar ? '凭硬核实力拿下全额奖学金赴海外深造！' : `掏出 ¥22万 积蓄/家里助力自费出国镀金！`, tag: '海归名校',
+              desc: '学历阶层直接跃迁，毕业回国（或进外企投行大厂）底薪大幅跃升！',
+              preview: `${canScholar ? '全奖免学费!' : '花¥22万'} · 学历跃升 · 智力+8 · 魅力+5 · 薪资+25%`,
+              disabled: !canScholar && s.finance.cash < selfCost, disabledTip: '需全奖(智力≥72)或¥22万',
+              run: (st) => {
+                if (!canScholar) st.finance.cash -= selfCost;
+                st.education.level = '海外名校硕士/访问学者';
+                st.education.schoolName = pick(['常春藤盟校', '牛剑G5名校', '苏黎世理工', '新加坡国立大学']);
+                st.education.degreeRank = Math.max(st.education.degreeRank + 2, 9);
+                st.education.hasDegree = true;
+                if (st.career.hasJob) st.career.quarterlySalary = roundInt(st.career.quarterlySalary * 1.25);
+                adjustBody(st, { looks: 3, style: 6 });
+                return { tag: '海外留学', text: `你背起行囊踏入「${st.education.schoolName}」！几年历练归来气质脱胎换骨，履历金光闪闪！`, deltas: applyStatDelta(st, { intellect: 8, eq: 6, charm: 5, mood: 8 }) };
+              }
+            },
+            {
+              title: '婉拒出国，深耕国内本土黄金机会与人脉圈', tag: '扎根本土',
+              desc: '省下巨额留学费用，提前攒工作资历和投资本金！',
+              preview: '现金+¥3万 · 情商+4 · 稳健推进',
+              run: (st) => { st.finance.cash += 30000; return { text: '你把原本计划留学的精力和资源全部投入本土实战，反手拿下 ¥3万 奖金/项目费！', deltas: applyStatDelta(st, { eq: 4, mood: 4 }) }; }
+            }
+          ]
+        })
+      });
+    }
+
+    // 5. 全年龄网红爆火事件（16-46岁）：颜值/才艺一夜破千万播放改写职业！
+    if (s.age >= 16 && s.age <= 46 && notSeen('viral_overnight')) {
+      const lookBoost = b.looks >= 75 || s.stats.charm >= 72;
+      candidates.push({
+        id: 'viral_overnight',
+        build: () => ({
+          isMilestone: true, tone: 'good', logTag: '爆红出圈', badge: '🎬 命运拐点 · 一夜爆红千万播放',
+          title: `你随手发的一条${lookBoost ? '高颜值日常' : '犀利整活'}视频冲上全网热榜第一！`,
+          desc: '一夜暴涨 80 万粉丝！顶级 MCN 机构连夜飞来递上签约合同，几十个品牌方私信排队询价——要不要彻底改行？',
+          choices: [
+            {
+              title: 'All in 流量！直接签约转型「自媒体/演艺顶流赛道」+ 拿 ¥28万 签约费！', tag: '改行顶流',
+              desc: '彻底告别朝九晚五！直接空降百万粉头部网红职级，开启名利双收星途！',
+              preview: '现金+¥28万 · 转自媒体Lv3 · 魅力+10 · 颜值+4',
+              disabled: s.age < 18, disabledTip: '需满18岁签约全职',
+              run: (st) => {
+                st.finance.cash += 280000;
+                st.stage = 'work';
+                enterCareer(st, 'media', 2);
+                adjustBody(st, { looks: 4, style: 8 });
+                return { tag: '爆红出圈', text: '你签下重磅合同正式出道！¥28万 签约费到账，从普通人一夜跃升为百万粉大V！', deltas: applyStatDelta(st, { charm: 10, eq: 6, mood: 12 }) };
+              }
+            },
+            {
+              title: '保持清醒不辞职，顺势接一波优质商单落袋 ¥12万', tag: '副业暴击',
+              desc: '主业副业两手抓！不赌流量红利期，先拿真金白银最香！',
+              preview: '现金+¥12万 · 魅力+5 · 情商+4',
+              run: (st) => { st.finance.cash += 120000; return { tag: '爆红出圈', text: '你稳稳接下三条大牌推广狂赚 ¥12万，转头继续安心搞自己的主业！', deltas: applyStatDelta(st, { charm: 5, eq: 4, mood: 8 }) }; }
+            },
+            {
+              title: '趁巅峰高价转让账号矩阵，一口气套现 ¥36万 退网清净', tag: '高位套现',
+              desc: '深谙“花无百日红”，把泼天流量一次性换成无风险现金！',
+              preview: '现金+¥36万 · 智力+4 · 心态+8',
+              run: (st) => { st.finance.cash += 360000; return { tag: '爆红出圈', text: '教科书级高位离场！你把账号矩阵卖出 ¥36万，转身去股海与楼市钱生钱！', deltas: applyStatDelta(st, { intellect: 4, mood: 8 }) }; }
+            }
+          ]
+        })
+      });
+    }
+
+    // 6. 成年跨城迁徙大抉择（24-54岁：逃离北上广 vs 逆势闯一线）
+    if (s.age >= 24 && s.age <= 54 && !s.career.isRetired && notSeen('adult_city_move')) {
+      const inTop = s.city.key === 'tier1';
+      const target = inTop ? pick([CITY_TIERS[1], CITY_TIERS[2]]) : CITY_TIERS[0];
+      candidates.push({
+        id: 'adult_city_move',
+        build: () => ({
+          isMilestone: true, tone: 'good', logTag: '跨城迁居', badge: '🚄 命运拐点 · 人生大迁徙',
+          title: inTop
+            ? `逃离北上广？「${target.name}」向你抛出高性价比安居与职位邀约！`
+            : `逆流向上！头部平台邀请你赴「${target.name}」闯荡翻倍年薪！`,
+          desc: inTop
+            ? '大城市节奏拉满、房价高耸；去二线/新一线降维生活，不仅幸福感飙升，还能拿到一笔安家补贴！'
+            : '留在小城安逸但天花板肉眼可见；去超一线拼一把，薪资天花板、人脉密度与眼界将彻底打开！',
+          choices: [
+            {
+              title: inTop ? `果断迁居「${target.name}」，开启松弛高质量人生！` : `背水一战闯荡「${target.name}」，搏一个锦绣前程！`,
+              tag: '改换城市',
+              desc: inTop ? '领 ¥12万 人才安家费，生活成本大降，健康心态双丰收！' : '薪资暴涨约45%，进入全国最顶级事业与财富竞技场！',
+              preview: inTop ? `城市→${target.name} · +¥12万 · 健康+8 · 心态+12` : `城市→${target.name} · 薪资大涨 · 情商+6 · 智力+4`,
+              run: (st) => {
+                moveCity(st, target.key);
+                if (inTop) {
+                  st.finance.cash += 120000;
+                  adjustBody(st, { fit: 6, looks: 3 });
+                  return { tag: '跨城迁居', text: `你告别高耸写字楼定居「${target.name}」，领到 ¥12万 安家费，每天多睡两小时整个人都容光焕发！`, deltas: applyStatDelta(st, { health: 8, mood: 12 }) };
+                }
+                return { tag: '跨城迁居', text: `你拉着行李箱杀入「${target.name}」！更广阔的平台和成倍增长的收入让你热血沸腾！`, deltas: applyStatDelta(st, { eq: 6, intellect: 4, mood: 6, health: -3 }) };
+              }
+            },
+            {
+              title: '扎根现有城市不动摇，深耕本地既有资源', tag: '坚守阵地',
+              desc: '熟悉的地方有人脉与退路，稳扎稳打同样能活出精彩。',
+              preview: '情商+3 · 心态+4',
+              run: (st) => ({ text: '你婉拒了异地邀约，决定在熟悉的城市把基本盘做深做透。', deltas: applyStatDelta(st, { eq: 3, mood: 4 }) })
+            }
+          ]
+        })
+      });
+    }
+
+    // 7. 跨界贵人空降破格提拔（25-48岁在职）
+    if (s.age >= 25 && s.age <= 48 && s.career.hasJob && !s.career.isRetired && notSeen('vip_poach')) {
+      const altTracks = ['tech', 'pro', 'gov', 'media'].filter(id => id !== s.career.trackId);
+      const t1 = CAREER_TRACKS[altTracks[0] || 'pro'];
+      const t2 = CAREER_TRACKS[altTracks[1] || 'gov'];
+      candidates.push({
+        id: 'vip_poach',
+        build: () => ({
+          isMilestone: true, tone: 'good', logTag: '职业转轨', badge: '💼 命运拐点 · 贵人破格空降',
+          title: '一次关键场合表现惊艳，两位跨界大佬同时向你抛来破格重用橄榄枝！',
+          desc: '机会稍纵即逝：你可以借这股东风直接跨行跃升管理层，也可以留在原单位借机谈成升职加薪！',
+          choices: [
+            {
+              title: `空降「${t1.name}」中高层 + 领 ¥15万 签字费！`, tag: '跨界腾飞',
+              desc: `直接跳槽进入「${t1.name}」并破格定级，彻底切换事业轨道！`,
+              preview: `转${t1.name} · 签字费+¥15万 · 情商+5`,
+              run: (st) => {
+                st.finance.cash += 150000;
+                enterCareer(st, t1.id, Math.min(t1.levels.length - 2, Math.max(2, st.career.level + 1)));
+                return { tag: '职业转轨', text: `你果断跨界空降「${st.career.title}」，¥15万 签字费到账，职场身价瞬间飙升！`, deltas: applyStatDelta(st, { eq: 5, mood: 9, charm: 3 }) };
+              }
+            },
+            {
+              title: `接受人才引进转入「${t2.name}」核心骨干岗！`, tag: '换轨进阶',
+              desc: `走绿色通道直接入职「${t2.name}」中坚职级，省去多年熬资历！`,
+              preview: `转${t2.name} · 破格定级 · 心态+7`,
+              run: (st) => {
+                enterCareer(st, t2.id, Math.min(t2.levels.length - 2, Math.max(2, st.career.level)));
+                return { tag: '职业转轨', text: `人才引进绿色通道审批通过！你顺利出任「${st.career.title}」，开启全新篇章！`, deltas: applyStatDelta(st, { mood: 7, eq: 4 }) };
+              }
+            },
+            {
+              title: '拿外部 Offer 找现老板摊牌，原地涨薪22% + 升职！', tag: '原地封神',
+              desc: '不折腾不冒跨行风险，把外部筹码直接兑现为现有职位的加薪升职！',
+              preview: '现职季薪+22% · 绩效拉满 · 稳健双赢',
+              run: (st) => {
+                st.career.quarterlySalary = roundInt(st.career.quarterlySalary * 1.22);
+                st.career.performance = 92;
+                return { tag: '职场晋升', text: '老板连夜挽留直接给你加薪22%并委以重任，稳坐团队核心头把交椅！', deltas: applyStatDelta(st, { mood: 8, eq: 4 }) };
+              }
+            }
+          ]
+        })
+      });
+    }
+
+    // 8. 百年难遇时代黑天鹅风口（22-56岁）
+    if (s.age >= 22 && s.age <= 56 && s.finance.cash >= 60000 && notSeen('era_windfall')) {
+      const bigBet = roundInt(clamp(s.finance.cash * 0.45, 50000, 1500000));
+      const smallBet = roundInt(clamp(s.finance.cash * 0.12, 15000, 300000));
+      candidates.push({
+        id: 'era_windfall',
+        build: () => ({
+          isMilestone: true, tone: 'good', logTag: '命运拐点', badge: '🔥 命运拐点 · 十年一遇时代风口',
+          title: '全球爆发颠覆性技术浪潮（早期算力/新能源核心资产）！',
+          desc: '全网争论不休：一半人骂它是史诗级泡沫，另一半人说它是十年一遇的改命船票。你押不押？',
+          choices: [
+            {
+              title: `重仓梭哈 ${fmtMoneyShort(bigBet)} 搏一次阶层跨越！`, tag: '豪赌改命',
+              desc: '高风险超高赔率！42%概率暴赚 3.6~6.2 倍一夜改命，58%概率腰斩重伤！',
+              preview: `投入${fmtMoneyShort(bigBet)} · 42%狂赚4~6倍 / 58%亏75%`,
+              run: (st) => {
+                st.finance.cash -= bigBet;
+                const winProb = 0.42 + (st.stats.intellect >= 78 ? 0.08 : 0) + (hasTalent(st, 'stock_sense') ? 0.08 : 0);
+                if (Math.random() < winProb) {
+                  const mult = rand(3.6, 6.2);
+                  const ret = roundInt(bigBet * mult);
+                  st.finance.cash += ret;
+                  st.finance.realizedInvestProfit += (ret - bigBet);
+                  return { tag: '天降横财', text: `史诗级暴击！！风口彻底引爆，你的 ${fmtMoney(bigBet)} 直接膨胀为 ${fmtMoney(ret)}，一键跨越阶层！`, deltas: applyStatDelta(st, { mood: 16, eq: 4 }) };
+                }
+                const back = roundInt(bigBet * 0.25);
+                st.finance.cash += back;
+                st.finance.realizedInvestProfit -= (bigBet - back);
+                return { tag: '危机考验', text: `泡沫刺破惨烈腰斩！清仓仅收回 ${fmtMoney(back)}，痛失 ${fmtMoney(bigBet - back)}，这堂课刻骨铭心。`, deltas: applyStatDelta(st, { mood: -12, intellect: 4 }) };
+              }
+            },
+            {
+              title: `轻仓配置 ${fmtMoneyShort(smallBet)} 参与见证时代，亏赚都睡得着`, tag: '理性博弈',
+              desc: '48%概率翻 3~4 倍小发一笔，亏了也伤不到筋骨。',
+              preview: `投入${fmtMoneyShort(smallBet)} · 稳健博高赔率`,
+              run: (st) => {
+                st.finance.cash -= smallBet;
+                if (Math.random() < 0.48) {
+                  const ret = roundInt(smallBet * rand(2.8, 4.2));
+                  st.finance.cash += ret;
+                  st.finance.realizedInvestProfit += (ret - smallBet);
+                  return { tag: '意外奇遇', text: `精准落袋！轻仓博弈收获 ${fmtMoney(ret)}，不贪心反而赚得最踏实！`, deltas: applyStatDelta(st, { mood: 9, intellect: 3 }) };
+                }
+                const back = roundInt(smallBet * 0.4);
+                st.finance.cash += back;
+                return { text: `风口回撤，收回 ${fmtMoney(back)} 及时止损，毫发无伤。`, deltas: applyStatDelta(st, { mood: -2, intellect: 2 }) };
+              }
+            },
+            {
+              title: '绝不赚认知之外的钱，捂紧钱包旁观吃瓜', tag: '价值定力',
+              desc: '零风险，守住本金就是跑赢90%的人。',
+              preview: '心态+5 · 智力+2',
+              run: (st) => ({ text: '你淡定喝着茶看市场大起大落，心态稳得像老法师。', deltas: applyStatDelta(st, { mood: 5, intellect: 2 }) })
+            }
+          ]
+        })
+      });
+    }
+
+    // 9. 老宅挖宝 / 神秘遗产抉择（20-75岁）
+    if (s.age >= 20 && s.age <= 75 && notSeen('ancestor_treasure')) {
+      candidates.push({
+        id: 'ancestor_treasure',
+        build: () => ({
+          isMilestone: true, tone: 'good', logTag: '天降横财', badge: '🏺 命运拐点 · 神秘祖传孤品',
+          title: '老家祖宅翻修时，工人竟在夹墙里挖出一个密封樟木箱！',
+          desc: '经权威专家初步鉴定，里面竟藏着几件品相极佳的清末古籍字画与金银老物件，估值不菲！',
+          choices: [
+            {
+              title: '委托正规顶级拍卖行公开拍出，直接变现改善人生！', tag: '巨款落袋',
+              desc: '合法合规公开拍卖，一次性进账 ¥65万~¥180万！',
+              preview: '现金+¥65万~180万 · 心态+12',
+              run: (st) => {
+                const gain = roundInt(rand(650000, 1800000));
+                st.finance.cash += gain;
+                return { tag: '天降横财', text: `拍卖会现场竞价激烈！扣除佣金后净落袋 ${fmtMoney(gain)}，人生瞬间多了一座靠山！`, deltas: applyStatDelta(st, { mood: 12, charm: 3 }) };
+              }
+            },
+            {
+              title: '慷慨捐献给市博物馆，换取荣誉表彰与顶级社会声望！', tag: '名垂青史',
+              desc: '获颁荣誉奖状与 ¥15万 奖金，声望、情商与魅力暴涨，仕途商界全面开绿灯！',
+              preview: '现金+¥15万 · 情商+10 · 魅力+10 · 绩效拉满',
+              run: (st) => {
+                st.finance.cash += 150000;
+                if (st.career.hasJob) st.career.performance = 100;
+                return { tag: '命运拐点', text: '你的义举登上当地头版新闻！博物馆设立了家族铭牌，各界名流纷纷主动结交！', deltas: applyStatDelta(st, { eq: 10, charm: 10, mood: 14 }) };
+              }
+            },
+            {
+              title: '请专家修复后作为传家宝珍藏，传承家族文脉', tag: '诗礼传家',
+              desc: '全家人倍感自豪，父母伴侣与子女关系大幅升温！',
+              preview: '心态+10 · 智力+4 · 家庭亲密全涨',
+              run: (st) => {
+                if (st.romance.partner) st.romance.partner.affection = clamp(st.romance.partner.affection + 10, 0, 100);
+                for (const c of st.children) c.bond = clamp(c.bond + 10, 0, 100);
+                return { text: '修复好的传家珍品挂在书房，整个家族多了一份厚重与体面。', deltas: applyStatDelta(st, { mood: 10, intellect: 4, charm: 4 }) };
+              }
+            }
+          ]
+        })
+      });
+    }
+
+    // 10. 突发性重病/过劳鬼门关警报（30-66岁，尤其肥胖或低健康易触发）
+    if (s.age >= 30 && s.age <= 66 && (s.stats.health <= 64 || sh.key === 'fat' || sh.key === 'obese') && notSeen('health_wakeup')) {
+      candidates.push({
+        id: 'health_wakeup',
+        build: () => ({
+          isMilestone: true, tone: 'bad', logTag: '意外事故', badge: '🏥 命运拐点 · 鬼门关健康警报',
+          title: '深夜胸口剧痛紧急送进抢救室：医生下达“改变生活方式”最后通牒！',
+          desc: `多年透支与体态失衡（当前健康 ${s.stats.health} · 体型「${sh.label}」）终于爆发！挺过这一关后，你决定如何改写后半生？`,
+          choices: [
+            {
+              title: '花 ¥6万 顶级专家根治 + 痛下决心彻底重启健康人生！', tag: '脱胎换骨',
+              desc: '戒熬夜戒暴食疯狂健身！体重直接怒降 6kg、体能飙升、健康大幅回血！',
+              preview: '花¥6万 · 健康+18 · 体重-6kg · 体能+16 · 颜值+5',
+              disabled: s.finance.cash < 60000, disabledTip: '需医疗康养费¥6万',
+              run: (st) => {
+                st.finance.cash -= 60000;
+                adjustBody(st, { weightDelta: -6.0, fit: 16, looks: 5 });
+                return { tag: '命运拐点', text: '死里逃生让你彻底看透！出院后坚持早睡健身控饮食，半年暴瘦一圈宛若新生！', deltas: applyStatDelta(st, { health: 18, mood: 10 }) };
+              }
+            },
+            {
+              title: '医保治疗出院后主动降薪换清闲岗位，把命放在第一位', tag: '保命转型',
+              desc: '退出高压内卷，转入更平衡的工作节奏，健康与心态双回升！',
+              preview: '花¥1.2万 · 健康+12 · 心态+9 · 告别高压',
+              run: (st) => {
+                st.finance.cash -= 12000;
+                adjustBody(st, { weightDelta: -3.2, fit: 8 });
+                if (st.career.hasJob && !st.career.isRetired && (st.career.trackId === 'tech' || st.career.trackId === 'pro')) {
+                  enterCareer(st, 'industry', Math.min(2, st.career.level));
+                }
+                return { tag: '命运拐点', text: '你卸载了半夜夺命连环Call的工作群，换了份朝九晚五的踏实活，血压终于恢复正常！', deltas: applyStatDelta(st, { health: 12, mood: 9 }) };
+              }
+            },
+            {
+              title: '拿完药咬牙硬扛继续拼命赚钱', tag: '透支拼命',
+              desc: '短期保住了收入，但身体埋下严重隐患！',
+              preview: '省钱 · 健康-10 · 颜值-4',
+              run: (st) => { adjustBody(st, { looks: -4, fit: -8 }); return { text: '你强撑着回到工位，脸色蜡黄让同事看了都揪心。', deltas: applyStatDelta(st, { health: -10, mood: -6 }) }; }
+            }
+          ]
+        })
+      });
+    }
+
+    // 11. 中年35+行业AI洗牌危机（34-52岁在职）
+    if (s.age >= 34 && s.age <= 52 && s.career.hasJob && !s.career.isRetired && s.career.trackId !== 'gov' && notSeen('ai_shakeup')) {
+      candidates.push({
+        id: 'ai_shakeup',
+        build: () => ({
+          isMilestone: true, tone: 'bad', logTag: '危机考验', badge: '⚡ 命运拐点 · 行业AI大洗牌',
+          title: '时代车轮呼啸而来：AI 自动化重塑了你所在行业半数岗位！',
+          desc: '公司宣布重组架构，老旧经验不再吃香。是趁机拿高额补偿华丽转身，还是疯狂进化拥抱新时代？',
+          choices: [
+            {
+              title: '拿丰厚转型补贴，顺势创立一家「AI+行业」轻资产公司！', tag: '顺势创业',
+              desc: '既然打不过就加入！免费获得政策创业扶持，直接开启老板人生！',
+              preview: '现金+¥18万 · 免费创办一家AI新公司 · 智力+4',
+              run: (st) => {
+                st.finance.cash += 180000;
+                const aiTpl = STARTUP_CATALOG.find(x => x.id === 'ai_app') || STARTUP_CATALOG[0];
+                if (aiTpl && st.finance.ventures.length < 5) {
+                  st.finance.ventures.push({
+                    id: uid(), templateId: aiTpl.id, name: `${st.name[0]}氏智创科技`, industry: aiTpl.industry,
+                    stage: 0, equity: 100, valuation: roundInt(aiTpl.cost * 1.4), quarterlyBurn: aiTpl.burn,
+                    quarterlyRev: roundInt(aiTpl.cost * 0.16), growthCap: aiTpl.cap, isIPO: false, ageQuarters: 0, marketingBoost: 0
+                  });
+                }
+                enterCareer(st, 'freelance', 1);
+                return { tag: '创业启航', text: '你拿着 ¥18万 补偿金与园区孵化补贴顺势创业，从打工人华丽转身成为AI赛道创始人！', deltas: applyStatDelta(st, { intellect: 4, eq: 4, mood: 7 }) };
+              }
+            },
+            {
+              title: '啃下AI前沿认证，逆袭成为部门AI转型总负责人！', tag: '进化升级',
+              desc: '用魔法打败魔法！成为新架构核心受益人，直接涨薪20%！',
+              preview: '季薪+20% · 智力+6 · 绩效拉满 · 健康-3',
+              run: (st) => {
+                st.career.quarterlySalary = roundInt(st.career.quarterlySalary * 1.20);
+                st.career.performance = 90;
+                return { tag: '职场晋升', text: '你连熬三个月把AI工作流落地全公司，不仅没被裁反而连升一级！', deltas: applyStatDelta(st, { intellect: 6, mood: 8, health: -3 }) };
+              }
+            },
+            {
+              title: '拿补偿金上岸体制/国企稳岗，彻底告别职场年龄焦虑', tag: '稳字当头',
+              desc: '拿一笔补偿后顺利转轨体制国企，高枕无忧直到退休！',
+              preview: '现金+¥10万 · 转入体制轨 · 心态+8',
+              run: (st) => {
+                st.finance.cash += 100000;
+                enterCareer(st, 'gov', Math.min(2, st.career.level));
+                return { tag: '职业转轨', text: '手握 ¥10万 补偿外加国企铁饭碗，从此夜夜安枕无忧！', deltas: applyStatDelta(st, { mood: 8, health: 4 }) };
+              }
+            }
+          ]
+        })
+      });
+    }
+
+    // 12. 已婚专属：伴侣提出夫妻合伙创业 / 感情大考验（25-54岁已婚）
+    if (s.age >= 25 && s.age <= 54 && s.romance.status === 'married' && s.romance.partner && notSeen('marriage_turn')) {
+      const p = s.romance.partner;
+      candidates.push({
+        id: 'marriage_turn',
+        build: () => ({
+          isMilestone: true, tone: 'good', logTag: '伴侣大事', badge: '❤️ 命运拐点 · 夫妻重大抉择',
+          title: `${p.name}深夜促膝长谈：“攒了这么多年经验，咱俩一起单干开店/创业吧！”`,
+          desc: `${p.name}看中一个非常靠谱的消费品牌机会，想拿出家庭 ¥15万 积蓄夫妻档携手一搏。`,
+          choices: [
+            {
+              title: '夫妻同心其利断金！支持 ¥15万 一起开启夫妻店/实业！', tag: '强强联手',
+              desc: '直接收获一家高收益盈利实体店，夫妻感情与家庭被动收入一起起飞！',
+              preview: '花¥15万 · 喜提优质实体店 · 感情+15 · 支持+10',
+              disabled: s.finance.cash < 150000, disabledTip: '需现金¥15万',
+              run: (st) => {
+                st.finance.cash -= 150000;
+                const tpl = ENTITY_CATALOG.find(e => e.id === 'coffee') || ENTITY_CATALOG[2];
+                if (tpl) {
+                  st.finance.entities.push({
+                    id: uid(), templateId: tpl.id, name: `${p.name[0]}&${st.name[0]}夫妻${tpl.name.slice(0, 6)}`,
+                    cost: 150000, marketValue: 220000, baseProfit: roundInt(tpl.baseProfit * 1.35),
+                    risk: tpl.risk * 0.8, level: 2, ageQuarters: 0, strategy: 'balanced'
+                  });
+                }
+                p.affection = clamp(p.affection + 15, 0, 100);
+                p.support = clamp(p.support + 10, 0, 100);
+                return { tag: '伴侣大事', text: '夫妻齐心红红火火！小店刚开业就天天排长队，成了街坊最羡慕的神仙伴侣！', deltas: applyStatDelta(st, { mood: 11, eq: 5 }) };
+              }
+            },
+            {
+              title: '理性算账劝住风险，改用 ¥3万 小成本试水副业', tag: '稳中求进',
+              desc: '既尊重伴侣梦想，又守住家庭安全垫，小试牛刀赚了第一波钱！',
+              preview: '现金+¥4.5万 · 感情+8 · 智力+3',
+              run: (st) => {
+                st.finance.cash += 45000;
+                p.affection = clamp(p.affection + 8, 0, 100);
+                return { text: '你的理性规划让伴侣心服口服，小成本副业首季就净赚 ¥4.5万！', deltas: applyStatDelta(st, { intellect: 3, eq: 4, mood: 7 }) };
+              }
+            },
+            {
+              title: '坚决反对爆发激烈冷战，双方三观裂痕显现', tag: '危机四伏',
+              desc: '固执己见伤了感情，若处理不当甚至可能影响婚姻！',
+              preview: '感情-16 · 心态-6 · 省下资金',
+              run: (st) => {
+                p.affection = clamp(p.affection - 16, 0, 100);
+                return { text: '一场激烈争吵让家里冷清了整整一个月，你意识到沟通比讲道理更重要。', deltas: applyStatDelta(st, { mood: -6 }) };
+              }
+            }
+          ]
+        })
+      });
+    }
+
+    // 13. 银发第二春（58-88岁退休/中晚年）：移居康养海滨 / 高薪返聘 / 邂逅黄昏恋！
+    if (s.age >= 58 && s.age <= 88 && notSeen('silver_spring')) {
+      const canTwilightLove = !s.romance.partner;
+      candidates.push({
+        id: 'silver_spring',
+        build: () => ({
+          isMilestone: true, tone: 'good', logTag: '命运拐点', badge: '🌅 命运拐点 · 银发第二春',
+          title: '人生下半场同样精彩！三扇崭新的黄金晚年之门在你面前敞开：',
+          desc: '前半生为学业、工作和家庭奔波，如今阅尽千帆，你可以彻底按自己心意重写晚年剧本！',
+          choices: [
+            {
+              title: '卖掉寒冬焦虑，迁居温暖海滨/山水宜居城康养长寿！', tag: '康养迁居',
+              desc: '换个气候温润的宜居城市慢生活，健康暴涨、颜值年轻五岁，冲击百岁人瑞！',
+              preview: '移居宜居城 · 健康+12 · 颜值+5 · 心态+12',
+              run: (st) => {
+                moveCity(st, 'tier2');
+                adjustBody(st, { looks: 5, fit: 10 });
+                return { tag: '跨城迁居', text: '每天推窗看山看海、散步喝茶，老友视频见了都惊呼你越活越年轻！', deltas: applyStatDelta(st, { health: 12, mood: 12 }) };
+              }
+            },
+            ...(canTwilightLove ? [{
+              title: '在老年大学/旅居团邂逅知己，勇敢牵手浪漫黄昏恋！', tag: '夕阳挚爱',
+              desc: '老来有伴不孤单！结识一位性格温和、退休金丰厚的知心伴侣共度余生！',
+              preview: '喜结黄昏良缘 · 心态+15 · 健康+6',
+              run: (st) => {
+                const tg = st.gender === '男' ? '女' : '男';
+                st.romance.status = 'married';
+                st.romance.marriedQuarters = 1;
+                st.romance.partner = {
+                  id: uid(), name: randomFullName(tg), gender: tg, age: clamp(st.age + randInt(-4, 2), 55, 84),
+                  job: pick(['退休大学教授', '退休三甲医生', '退休国企高管', '书画名家']),
+                  beauty: randInt(68, 86), height: tg === '女' ? randInt(158, 170) : randInt(170, 182),
+                  familyKey: 'welloff', familyLabel: '书香养老家庭', familyDesc: '儿女独立无负担，退休金充裕。', familyAid: 0,
+                  quarterlyIncome: roundInt(rand(18000, 36000)), support: randInt(82, 96),
+                  personalityKey: 'gentle', personality: '温柔知性', personalityDesc: '互相照料，琴瑟和鸣。',
+                  source: '老年大学知己', affection: 86, health: randInt(76, 92)
+                };
+                return { tag: '步入婚姻', text: `缘分妙不可言！你与「${st.romance.partner.name}」一见如故携手领证，从此散步下棋旅游都有知心人相伴！`, deltas: applyStatDelta(st, { mood: 15, health: 6 }) };
+              }
+            }] : []),
+            {
+              title: '老骥伏枥！接受顶级机构高薪返聘任终身荣誉顾问', tag: '余热生辉',
+              desc: '凭半生绝学指点江山，每季多领丰厚顾问费，精气神丝毫不输年轻人！',
+              preview: '现金+¥16万 · 养老金+12% · 智力+5',
+              run: (st) => {
+                st.finance.cash += 160000;
+                st.career.quarterlyPension = roundInt(Math.max(12000, st.career.quarterlyPension) * 1.12);
+                return { tag: '命运拐点', text: '姜还是老的辣！你受聘出任终身荣誉顾问，首笔 ¥16万 酬劳到账，威望享誉业内！', deltas: applyStatDelta(st, { intellect: 5, mood: 9, charm: 4 }) };
+              }
+            }
+          ]
+        })
+      });
+    }
+
+    if (!candidates.length) return null;
+    const chosen = pick(candidates);
+    markFate(chosen.id);
+    return chosen.build();
+  }
+
   function buildRegularQuarterChoices(s) {
     const season = SEASON_TAG[s.quarter];
+
+    // v3.0 优先检测重大命运拐点事件（改变城市/职业/家境/生活方向！）
+    const fateEv = buildFateTurningEvent(s);
+    if (fateEv) return fateEv;
 
     // 0-5岁 婴幼儿/幼儿园突发奇遇与意外
     if (s.age < 6 && Math.random() < 0.24) {
@@ -2316,40 +3361,58 @@
   // 8. 核心推进控制（含全阶段随机意外/事故/奇遇引擎）
   // =========================================================================
   function rollQuarterIncident(s) {
-    // 约 30% 概率触发当季随机意外（有好有坏，随年龄与资产动态触发）
-    if (Math.random() > 0.30) return null;
+    // 约 38% 概率触发当季随机意外（有好有坏，随年龄、体态、颜值与资产动态触发）
+    if (Math.random() > 0.38) return null;
+    ensureV22State(s);
     const pool = [];
+    const b = s.body || { height: 170, weight: 65, looks: 65, fitScore: 50 };
+    const sh = getBodyShape(s);
 
     if (s.age <= 5) {
       pool.push(
         { good: true, tag: '意外奇遇', title: '长辈寿宴发大红包', text: '你在酒席上乖巧拜年逗乐全场，长辈们笑呵呵塞来厚红包！', apply: (st) => { const g = roundInt(rand(1200, 4500)); st.finance.cash += g; st.stats.mood = clamp(st.stats.mood + 5, 0, 100); return `+${fmtMoneyShort(g)} · 心态+5`; } },
-        { good: true, tag: '意外奇遇', title: '拍童装宣传照获酬劳', text: '在公园玩耍被摄影师看中，客串了本地童装海报小模特！', apply: (st) => { const g = roundInt(rand(1800, 4800)); st.finance.cash += g; st.stats.charm = clamp(st.stats.charm + 4, 0, 100); return `+${fmtMoneyShort(g)} · 魅力+4`; } },
+        { good: true, tag: '意外奇遇', title: '拍童装宣传照获酬劳', text: '在公园玩耍被摄影师看中，客串了本地童装海报小模特！', apply: (st) => { const g = roundInt(rand(1800, 4800)); st.finance.cash += g; st.stats.charm = clamp(st.stats.charm + 4, 0, 100); adjustBody(st, { looks: 2 }); return `+${fmtMoneyShort(g)} · 魅力+4 · 颜值+2`; } },
         { good: false, tag: '意外事故', title: '半夜突发高烧进急诊', text: '换季病毒来袭烧到39.5℃，爸妈连夜抱你去医院挂水才退烧。', apply: (st) => { st.stats.health = clamp(st.stats.health - 5, 18, 100); st.stats.mood = clamp(st.stats.mood - 3, 12, 100); return '健康-5 · 心态-3'; } },
         { good: false, tag: '突发意外', title: '滑梯淘气摔破膝盖', text: '小区玩滑梯太猛蹭破一大块皮，涂碘伏哭得撕心裂肺。', apply: (st) => { st.stats.health = clamp(st.stats.health - 3, 18, 100); st.stats.mood = clamp(st.stats.mood - 4, 12, 100); return '健康-3 · 心态-4'; } }
       );
     } else if (s.age <= 14) {
       pool.push(
         { good: true, tag: '意外奇遇', title: '作文/奥赛斩获市级奖', text: '随手投稿的作品竟然拿了市级大奖，学校颁发荣誉证书和奖金！', apply: (st) => { st.finance.cash += 2000; st.stats.intellect = clamp(st.stats.intellect + 4, 0, 100); st.stats.mood = clamp(st.stats.mood + 6, 0, 100); return '+¥2,000 · 智力+4'; } },
+        { good: true, tag: '意外奇遇', title: '猛蹿个子长高一截！', text: '这季顿顿喝牛奶打篮球，突然比同桌高了半个头！', apply: (st) => { st.body.adultHeightPot = +Math.min(st.gender === '女' ? 182 : 196, st.body.adultHeightPot + 1.2).toFixed(1); st.body.height = getGrowthCurveHeight(st.age, st.gender, st.body.adultHeightPot); adjustBody(st, { fit: 5 }); return '身高潜力+1.2cm · 体能+5'; } },
         { good: true, tag: '意外奇遇', title: '帮邻居寻回爱犬获重谢', text: '放学路上帮隔壁阿姨找回走丢的柯基，阿姨硬塞给你一笔谢礼！', apply: (st) => { st.finance.cash += 1500; st.stats.eq = clamp(st.stats.eq + 3, 0, 100); return '+¥1,500 · 情商+3'; } },
         { good: false, tag: '意外事故', title: '骑自行车摔车轻度骨折', text: '下坡刹车不及连人带车翻进草丛，打石膏在家休养了大半个月。', apply: (st) => { st.stats.health = clamp(st.stats.health - 6, 18, 100); st.stats.mood = clamp(st.stats.mood - 4, 12, 100); return '健康-6 · 心态-4'; } },
+        { good: false, tag: '突发意外', title: '零食奶茶暴饮暴食长胖', text: '放学天天校门口炸串配奶茶，体检单亮出微胖提示！', apply: (st) => { adjustBody(st, { weightDelta: 2.2, looks: -1 }); return '体重+2.2kg · 颜值-1'; } },
         { good: false, tag: '突发意外', title: '近视加深配镜+考试失常', text: '黑板越看越模糊导致月考看错两道大题，回家挨了一顿批。', apply: (st) => { st.stats.mood = clamp(st.stats.mood - 5, 12, 100); st.stats.health = clamp(st.stats.health - 2, 18, 100); return '心态-5 · 健康-2'; } }
       );
     } else if (s.age <= 17) {
       pool.push(
         { good: true, tag: '意外奇遇', title: '模考黑马逆袭上红榜', text: '突然打通数理任督二脉，一次模考猛进八十名惊呆班主任！', apply: (st) => { st.stats.intellect = clamp(st.stats.intellect + 4, 0, 100); st.stats.mood = clamp(st.stats.mood + 7, 0, 100); return '智力+4 · 心态+7'; } },
+        { good: true, tag: '意外奇遇', title: '青春期张开了！颜值气质暴涨', text: '褪去婴儿肥五官立体起来，加上坚持运动，连隔壁班都在打听你的名字！', apply: (st) => { adjustBody(st, { looks: 5, weightSmart: 'sculpt' }); st.stats.charm = clamp(st.stats.charm + 4, 0, 100); return '颜值+5 · 魅力+4'; } },
         { good: true, tag: '意外奇遇', title: '收到暗恋对象的加油纸条', text: '课桌抽屉里多了一瓶热牛奶和一张工整小纸条，整季动力爆棚！', apply: (st) => { st.stats.mood = clamp(st.stats.mood + 9, 0, 100); st.stats.charm = clamp(st.stats.charm + 3, 0, 100); return '心态+9 · 魅力+3'; } },
-        { good: false, tag: '意外事故', title: '熬夜刷题突发急性胃炎', text: '空腹喝冰咖啡硬扛到凌晨两点，胃痛难忍被送到医院挂急诊。', apply: (st) => { st.stats.health = clamp(st.stats.health - 6, 18, 100); st.stats.mood = clamp(st.stats.mood - 4, 12, 100); return '健康-6 · 心态-4'; } },
-        { good: false, tag: '突发意外', title: '体育课崴脚韧带拉伤', text: '抢篮板落地踩到别人脚面，拄着拐杖单脚跳去教室上了一周课。', apply: (st) => { st.stats.health = clamp(st.stats.health - 5, 18, 100); return '健康-5'; } }
+        { good: false, tag: '意外事故', title: '熬夜刷题爆痘+急性胃炎', text: '空腹喝冰咖啡硬扛到凌晨两点，不仅胃痛挂急诊还爆了一脸青春痘。', apply: (st) => { st.stats.health = clamp(st.stats.health - 6, 18, 100); adjustBody(st, { looks: -3 }); return '健康-6 · 颜值-3'; } },
+        { good: false, tag: '突发意外', title: '体育课崴脚韧带拉伤', text: '抢篮板落地踩到别人脚面，拄着拐杖单脚跳去教室上了一周课。', apply: (st) => { st.stats.health = clamp(st.stats.health - 5, 18, 100); adjustBody(st, { fit: -5 }); return '健康-5 · 体能-5'; } }
       );
     } else if (s.stage === 'university' || s.stage === 'grad' || s.stage === 'phd') {
       pool.push(
-        { good: true, tag: '意外奇遇', title: '顺手抽盲盒/彩票中大奖', text: '校门口随手买张刮刮乐竟然刮出头奖，室友们起哄让你请吃火锅！', apply: (st) => { const g = roundInt(rand(8000, 28000)); st.finance.cash += g; st.stats.mood = clamp(st.stats.mood + 8, 0, 100); return `+${fmtMoneyShort(g)} · 心态+8`; } },
+        { good: true, tag: '意外奇遇', title: '顺手刮彩票喜提小头奖', text: '校门口随手买张刮刮乐竟然刮出大奖，室友们起哄让你请吃火锅！', apply: (st) => { const g = roundInt(rand(8000, 28000)); st.finance.cash += g; st.stats.mood = clamp(st.stats.mood + 8, 0, 100); return `+${fmtMoneyShort(g)} · 心态+8`; } },
+        { good: true, tag: '意外奇遇', title: '校园街拍出圈登上热搜', text: '图书馆外一组抓拍光影绝佳，评论区狂赞你气质高级，还顺手接了个品牌试穿！', apply: (st) => { st.finance.cash += 6000; adjustBody(st, { looks: 3, style: 4 }); st.stats.charm = clamp(st.stats.charm + 4, 0, 100); return '+¥6,000 · 颜值+3 · 魅力+4'; } },
         { good: true, tag: '意外奇遇', title: '校招偶遇校友大佬内推', text: '学术讲座上一番精彩提问引起校友高管注意，加了微信承诺帮你内推！', apply: (st) => { st.stats.eq = clamp(st.stats.eq + 5, 0, 100); st.stats.mood = clamp(st.stats.mood + 5, 0, 100); return '情商+5 · 心态+5'; } },
         { good: false, tag: '意外事故', title: '笔记本进水主板报废', text: '熬夜写报告手滑打翻奶茶，紧急修电脑+抢救资料花了一大笔！', apply: (st) => { const loss = Math.min(st.finance.cash, 6500); st.finance.cash -= loss; st.stats.mood = clamp(st.stats.mood - 6, 0, 100); return `-${fmtMoneyShort(loss)} · 心态-6`; } },
-        { good: false, tag: '突发意外', title: '夜市外卖吃坏突发肠胃炎', text: '半夜上吐下泻室友连夜打车送你挂急诊，再也不敢乱吃路边摊了。', apply: (st) => { st.finance.cash -= 1200; st.stats.health = clamp(st.stats.health - 6, 15, 100); return '-¥1,200 · 健康-6'; } }
+        { good: false, tag: '突发意外', title: '通宵开黑+宵夜胖了六斤', text: '一整个月半夜点烧烤配冰可乐，上称那一刻整个人呆住了！', apply: (st) => { adjustBody(st, { weightDelta: 3.0, looks: -2, fit: -4 }); return '体重+3kg · 颜值-2'; } },
+        { good: false, tag: '突发意外', title: '夜市外卖吃坏突发肠胃炎', text: '半夜上吐下泻室友连夜打车送你挂急诊，再也不敢乱吃路边摊了。', apply: (st) => { st.finance.cash -= 1200; st.stats.health = clamp(st.stats.health - 6, 15, 100); adjustBody(st, { weightDelta: -1.5 }); return '-¥1,200 · 健康-6'; } }
       );
     } else if (!s.career.isRetired) {
-      // 成年人专属：与房、车、伴侣、工作、创业、健康紧密挂钩的好坏意外！
+      // 成年人专属：与房、车、伴侣、工作、创业、体态颜值紧密挂钩的好坏意外！
+      if (sh.key === 'fit' || b.looks >= 78) {
+        pool.push(
+          { good: true, tag: '意外奇遇', title: '自律好身材被街拍/甲方狂赞！', text: '穿衣显瘦精气神拉满，不仅路人频频回头，谈客户签单都顺风顺水！', apply: (st) => { const g = roundInt(rand(8000, 22000)); st.finance.cash += g; st.stats.charm = clamp(st.stats.charm + 4, 0, 100); return `+${fmtMoneyShort(g)} · 魅力+4`; } }
+        );
+      }
+      if (sh.key === 'fat' || sh.key === 'obese') {
+        pool.push(
+          { good: false, tag: '意外事故', title: '体检亮红灯：中度脂肪肝与三高预警', text: '医生指着报告单严肃提醒：“再不减重锻炼，后面住院费够办十张私教卡了！”', apply: (st) => { st.finance.cash -= 3800; st.stats.health = clamp(st.stats.health - 7, 5, 100); st.stats.mood = clamp(st.stats.mood - 4, 0, 100); return '检查-¥3,800 · 健康-7'; } }
+        );
+      }
       if (s.assets.houses.length > 0) {
         pool.push(
           { good: true, tag: '房产大事', title: '名下房产划入新地铁+名校片区！', text: '市政规划正式公示，你的房子一夜成为香饽饽，估值直接跳涨14%！', apply: (st) => { const h = pick(st.assets.houses); const gain = roundInt(h.currentValue * 0.14); h.currentValue += gain; st.stats.mood = clamp(st.stats.mood + 8, 0, 100); return `房产+${fmtMoneyShort(gain)}`; } },
@@ -2378,13 +3441,17 @@
       }
       pool.push(
         { good: true, tag: '意外奇遇', title: '见义勇为救人获政府嘉奖', text: '路遇老人落水/险情你果断伸出援手，获评先进个人并奖励现金，朋友圈刷屏点赞！', apply: (st) => { st.finance.cash += 20000; st.stats.charm = clamp(st.stats.charm + 5, 0, 100); st.stats.mood = clamp(st.stats.mood + 8, 0, 100); return '+¥2万 · 魅力+5'; } },
-        { good: false, tag: '意外事故', title: '加班疲劳突发急性阑尾炎住院', text: '凌晨腹痛难忍打120做了微创手术，躺病床上才惊觉健康比加班费贵重一万倍。', apply: (st) => { const cost = roundInt(rand(9000, 22000)); st.finance.cash -= cost; st.stats.health = clamp(st.stats.health - 9, 0, 100); st.stats.mood = clamp(st.stats.mood - 5, 0, 100); return `医疗-${fmtMoneyShort(cost)} · 健康-9`; } }
+        { good: true, tag: '意外奇遇', title: '公司年会抽中特等奖/意外红包', text: '在一百多号人羡慕的尖叫声中，你稳稳走上台抱走年度超级锦鲤大礼包！', apply: (st) => { const g = roundInt(rand(12000, 35000)); st.finance.cash += g; st.stats.mood = clamp(st.stats.mood + 9, 0, 100); return `+${fmtMoneyShort(g)} · 心态+9`; } },
+        { good: true, tag: '意外奇遇', title: '户外运动偶遇隐形大佬结交忘年交', text: '爬山/钓鱼时递了瓶水聊得投机，对方竟是行业前辈，临别给了你几条价值连城的建议！', apply: (st) => { st.stats.eq = clamp(st.stats.eq + 5, 0, 100); st.stats.intellect = clamp(st.stats.intellect + 3, 0, 100); return '情商+5 · 智力+3'; } },
+        { good: false, tag: '意外事故', title: '加班疲劳突发急性阑尾炎住院', text: '凌晨腹痛难忍打120做了微创手术，躺病床上才惊觉健康比加班费贵重一万倍。', apply: (st) => { const cost = roundInt(rand(9000, 22000)); st.finance.cash -= cost; st.stats.health = clamp(st.stats.health - 9, 0, 100); st.stats.mood = clamp(st.stats.mood - 5, 0, 100); return `医疗-${fmtMoneyShort(cost)} · 健康-9`; } },
+        { good: false, tag: '突发意外', title: '连续应酬熬夜：发际线告急+体重飙升', text: '镜子里黑眼圈深得像熊猫，裤腰紧了一整圈，该去健身房和SPA回血了！', apply: (st) => { adjustBody(st, { weightDelta: 2.6, looks: -3, fit: -5 }); return '体重+2.6kg · 颜值-3'; } }
       );
     } else {
       // 退休养老阶段（60-100岁）好坏意外
       pool.push(
         { good: true, tag: '意外奇遇', title: '养老金普调+老单位补发补贴', text: '政策暖心上调养老金基数，每季养老金永久上涨8%，顺带补发一笔慰问金！', apply: (st) => { st.career.quarterlyPension = roundInt(st.career.quarterlyPension * 1.08); st.finance.cash += 12000; st.stats.mood = clamp(st.stats.mood + 7, 0, 100); return '养老金+8% · +¥1.2万'; } },
         { good: true, tag: '意外奇遇', title: '老社区加装电梯+书法展夺冠', text: '出门上下楼轻松多了，你的字画还在全市老年展拿了一等奖！', apply: (st) => { if (st.assets.houses.length) st.assets.houses[0].currentValue = roundInt(st.assets.houses[0].currentValue * 1.08); st.stats.mood = clamp(st.stats.mood + 8, 0, 100); return '心态+8 · 房产增值'; } },
+        { good: true, tag: '意外奇遇', title: '银发时尚大片走红成小区气质偶像', text: '坚持锻炼与优雅穿搭让你精神矍铄，年轻人纷纷拍视频夸你是“最飒前辈”！', apply: (st) => { adjustBody(st, { looks: 4, fit: 4 }); st.stats.mood = clamp(st.stats.mood + 9, 0, 100); return '颜值+4 · 体能+4 · 心态+9'; } },
         { good: false, tag: '意外事故', title: '雨天买菜路滑摔倒骨裂住院', text: '幸好路人及时帮忙拨打120，住院调养了整整一季，老来出行千万慢走！', apply: (st) => { const cost = hasItem(st, 'elder_vip') ? 5000 : 24000; st.finance.cash -= cost; st.stats.health = clamp(st.stats.health - (hasItem(st, 'elder_vip') ? 5 : 10), 0, 100); return `住院-${fmtMoneyShort(cost)} · 健康-${hasItem(st, 'elder_vip') ? 5 : 10}`; } },
         { good: false, tag: '突发意外', title: '季节交替血压骤升急诊观察', text: '医生严厉叮嘱少盐少油按时吃药，子女吓得赶紧给你买了一堆监测仪。', apply: (st) => { st.finance.cash -= 6500; st.stats.health = clamp(st.stats.health - 6, 0, 100); return '医疗-¥6,500 · 健康-6'; } }
       );
@@ -2842,6 +3909,344 @@
     addLog(state, '品质生活', `消费「${item.name}」（${fmtMoney(item.price)}）`, item.desc);
     showToast(`✨ 完成：${item.name}`, 'success'); checkAchievements(state); autoSave(state); render();
   }
+
+  // -------------------- v3.0 日常休闲消费引擎 --------------------
+  function doDailyActivity(actId) {
+    ensureV22State(state);
+    const act = DAILY_ACTIVITIES.find(x => x.id === actId);
+    if (!act) return;
+    if (state.age < act.minAge) return showToast(`需满 ${act.minAge} 岁体验「${act.name}」`, 'warning');
+    if (state.daily.energy < act.energy) return showToast(`本季休闲精力不足（剩余 ${state.daily.energy}/${state.daily.maxEnergy}），下季自动回满！`, 'warning');
+    const cookDiscount = act.cat === 'cooking' ? Math.max(0.65, 1 - (state.daily.cookingLv || 0) * 0.04) : 1;
+    const finalPrice = roundInt(act.price * cookDiscount);
+    if (state.finance.cash < finalPrice) return showToast(`现金不足，需 ${fmtMoney(finalPrice)}`, 'error');
+
+    state.finance.cash -= finalPrice;
+    state.daily.energy -= act.energy;
+    state.daily.totalCount = (state.daily.totalCount || 0) + 1;
+    state.daily.counts[act.cat] = (state.daily.counts[act.cat] || 0) + 1;
+    if (act.cat === 'fitness' || act.cat === 'outdoor') state.daily.workoutTotal = (state.daily.workoutTotal || 0) + 1;
+    if (act.cat === 'cooking') state.daily.cookingLv = (state.daily.cookingLv || 0) + 1;
+    if (act.special === 'travel_world') state.flags.travelCount = (state.flags.travelCount || 0) + 1;
+
+    const fx = act.fx || {};
+    const statChanges = {};
+    for (const k of ['health', 'intellect', 'eq', 'charm', 'mood']) {
+      if (fx[k]) statChanges[k] = fx[k];
+    }
+    if (act.cat === 'cooking' && state.daily.cookingLv >= 4) {
+      statChanges.mood = (statChanges.mood || 0) + 2;
+      statChanges.health = (statChanges.health || 0) + 1;
+    }
+    const statTxt = applyStatDelta(state, statChanges);
+    const bodyTxt = adjustBody(state, fx);
+    recomputeDynamicLooks(state);
+
+    const extraNotes = [];
+    if (fx.studyEffort && state.education) {
+      state.education.studyEffort = clamp(state.education.studyEffort + fx.studyEffort, 0, 100);
+      extraNotes.push(`学习力+${fx.studyEffort}`);
+    }
+    if (fx.partnerAff && state.romance.partner) {
+      state.romance.partner.affection = clamp(state.romance.partner.affection + fx.partnerAff, 0, 100);
+      extraNotes.push(`伴侣感情+${fx.partnerAff}`);
+    }
+    if (fx.childBond && state.children.length > 0) {
+      for (const c of state.children) {
+        c.bond = clamp(c.bond + fx.childBond, 0, 100);
+        c.happiness = clamp(c.happiness + Math.round(fx.childBond * 0.7), 0, 100);
+      }
+      extraNotes.push(`亲子亲密+${fx.childBond}`);
+    }
+    if (fx.parentRel && (state.parents.fatherAlive || state.parents.motherAlive)) {
+      state.parents.relation = clamp(state.parents.relation + fx.parentRel, 0, 100);
+      extraNotes.push(`父母亲密+${fx.parentRel}`);
+    }
+
+    // 专属随机生活彩蛋与小奇遇
+    let surprise = '';
+    const r = Math.random();
+    if (act.special === 'fishing_wild' || act.special === 'fishing_sea') {
+      const bigProb = act.special === 'fishing_sea' ? 0.16 : 0.11;
+      if (r < bigProb) {
+        const gain = act.special === 'fishing_sea' ? roundInt(rand(9500, 28000)) : roundInt(rand(2200, 7500));
+        state.finance.cash += gain;
+        state.daily.fishingBigCatch = (state.daily.fishingBigCatch || 0) + 1;
+        state.stats.mood = clamp(state.stats.mood + 8, 0, 100);
+        surprise = act.special === 'fishing_sea'
+          ? `🐟 惊天爆护！你搏斗半小时拉上一条极品深海蓝鳍大鱼，码头当场拍出 ${fmtMoney(gain)}！`
+          : `🐟 绝地爆护！你溜了四十分钟拉上一条 38 斤野生巨青，全水库钓友围观拍照，卖鱼进账 ${fmtMoney(gain)}！`;
+        addLog(state, '意外奇遇', `钓鱼爆护传奇巨物 +${fmtMoneyShort(gain)}`, surprise);
+      } else if (r < bigProb + 0.18) {
+        surprise = '🤡 经典“空军”！守了四个小时连小杂鱼都没咬钩，回程顺路在菜市场买了条草鱼假装有收获，反而把自己逗笑了！';
+      }
+    } else if (act.cat === 'fitness' || act.id === 'out_climb') {
+      if (act.id === 'out_climb' && r < 0.20) {
+        const fee = roundInt(rand(5500, 14000));
+        state.finance.cash += fee;
+        surprise = `📸 绝美出片！你在山顶拍到的日照金山视频爆火破百万点赞，户外品牌打来 ${fmtMoney(fee)} 授权费！`;
+      } else if (r < 0.16) {
+        adjustBody(state, { looks: 2 });
+        if (state.age >= 18 && state.romance.status === 'single') {
+          state.romance.candidates = generateCandidates(state, 'mixed');
+          surprise = '💪 健身房状态在线！结识了几位自律又高颜值的运动搭子，已为你刷新「伴侣」广场缘分！';
+        } else {
+          state.stats.charm = clamp(state.stats.charm + 2, 0, 100);
+          surprise = '💪 体态线条惊艳蜕变！镜子里肩宽腰细精气神拉满，颜值与魅力双双进阶！';
+        }
+      }
+    } else if (act.special === 'gaming' && r < 0.14) {
+      const earn = roundInt(rand(1600, 6800));
+      state.finance.cash += earn;
+      surprise = `🏆 操作封神！你打进全区巅峰赛并顺手发了篇硬核攻略，平台分成+带飞赚到 ${fmtMoney(earn)}！`;
+    } else if ((act.special === 'travel' || act.special === 'travel_world') && r < 0.18) {
+      const earn = act.special === 'travel_world' ? roundInt(rand(12000, 32000)) : roundInt(rand(2800, 9500));
+      state.finance.cash += earn;
+      surprise = `✈️ 旅途大片出圈！你拍的宝藏攻略小红书/B站大爆，文旅合作直接进账 ${fmtMoney(earn)}！`;
+    } else if ((act.special === 'study' || act.special === 'study_pro') && r < 0.18) {
+      state.stats.intellect = clamp(state.stats.intellect + 3, 0, 100);
+      if (state.career.hasJob && !state.career.isRetired) state.career.performance = clamp(state.career.performance + 6, 0, 100);
+      surprise = '💡 醍醐灌顶！书里一套方法论直接打通任督二脉，智力额外+3，工作/学习效率飙升！';
+    } else if (act.special === 'party' && r < 0.18) {
+      state.stats.eq = clamp(state.stats.eq + 3, 0, 100);
+      if (state.age >= 18 && state.romance.status === 'single') {
+        state.romance.candidates = generateCandidates(state, 'mixed');
+        surprise = '✨ 全场气氛担当！你在聚会里结识了多位新朋友，顺手刷新了一批「伴侣」缘分！';
+      } else {
+        surprise = '✨ 社交破冰神局！席间和一位行业前辈相谈甚欢，情商额外+3！';
+      }
+    }
+
+    const summaryParts = [statTxt, bodyTxt, ...extraNotes].filter(Boolean).join(' · ');
+    state.daily.lastNote = `${act.icon} ${act.name}（${finalPrice > 0 ? `花${fmtMoney(finalPrice)}` : '免费'}）→ ${summaryParts || '身心愉悦'}${surprise ? `\n${surprise}` : ''}`;
+    addLog(state, '生活日常', `${act.icon} ${act.name}`, surprise || act.desc, summaryParts);
+    showToast(surprise ? surprise.slice(0, 38) : `${act.icon} ${act.name}：${summaryParts || '心情大好！'}`, surprise ? 'success' : 'primary');
+    checkAchievements(state); autoSave(state); render();
+  }
+
+  // -------------------- v3.0 幸运彩票站引擎 --------------------
+  function getLotteryLuckMult(s) {
+    let m = 1.0;
+    if (hasTalent(s, 'lucky_demolition')) m += 0.18;
+    if (hasTalent(s, 'old_money_luck')) m += 0.12;
+    return m;
+  }
+
+  function recordLotteryWin(s, gameName, spent, grossPrize, desc) {
+    const lot = s.lottery;
+    lot.totalSpent += spent;
+    // 现实中国彩票单注单张中奖超过1万元扣缴20%偶然所得税
+    const tax = grossPrize > 10000 ? roundInt(grossPrize * 0.2) : 0;
+    const netPrize = grossPrize - tax;
+    if (netPrize > 0) {
+      s.finance.cash += netPrize;
+      lot.totalWon += netPrize;
+      if (netPrize > lot.bestWin) lot.bestWin = netPrize;
+    }
+    if (grossPrize >= 1000000) {
+      lot.jackpotCount = (lot.jackpotCount || 0) + 1;
+      s.flags.wonJackpot = true;
+      s.stats.mood = clamp(s.stats.mood + 20, 0, 100);
+      addLog(s, '幸运大奖', `🎰 ${gameName}狂中 ${fmtMoney(grossPrize)}！！`,
+        `税后实发 ${fmtMoney(netPrize)}（缴偶然所得税 ${fmtMoney(tax)}）！${desc} 人生彻底改写！`, `+${fmtMoneyShort(netPrize)} · 心态+20`);
+    } else if (grossPrize >= 10000) {
+      s.stats.mood = clamp(s.stats.mood + 10, 0, 100);
+      addLog(s, '天降横财', `🎟️ ${gameName}喜中 ${fmtMoney(grossPrize)}！`,
+        `税后实发 ${fmtMoney(netPrize)}，手气简直爆棚！`, `+${fmtMoneyShort(netPrize)}`);
+    }
+    lot.history.unshift({
+      age: s.age, quarter: s.quarter, game: gameName, spent, gross: grossPrize, net: netPrize, desc
+    });
+    if (lot.history.length > 12) lot.history.length = 12;
+    return { tax, netPrize };
+  }
+
+  function rerollLuckyNums() {
+    ensureV22State(state);
+    const n = randomLuckyNumbers();
+    state.lottery.luckyRed = n.red;
+    state.lottery.luckyBlue = n.blue;
+    showToast('🎲 已随机机选一组新幸运号码！', 'primary');
+    autoSave(state); render();
+  }
+
+  function buyScratchCard(cardId, count = 1) {
+    ensureV22State(state);
+    const card = SCRATCH_CARDS.find(c => c.id === cardId);
+    if (!card) return;
+    if (state.age < 18 && card.id !== 'sc20') return showToast('未满18岁仅可体验 ¥20 小额趣味刮刮乐哦', 'warning');
+    if (state.lottery.quarterlyBets + count > 20) return showToast('理性购彩！每季最多体验 20 次刮刮乐/开奖，下季再战', 'warning');
+    const totalCost = card.price * count;
+    if (state.finance.cash < totalCost) return showToast(`现金不足，需 ${fmtMoney(totalCost)}`, 'error');
+
+    state.finance.cash -= totalCost;
+    state.lottery.quarterlyBets += count;
+    const luck = getLotteryLuckMult(state);
+    let totalGross = 0, bestLabel = '', hitCount = 0;
+
+    for (let i = 0; i < count; i++) {
+      let r = Math.random();
+      let acc = 0;
+      for (const t of card.tiers) {
+        acc += t.p * luck;
+        if (r < acc) {
+          totalGross += t.prize;
+          hitCount += 1;
+          if (!bestLabel || t.prize >= 1000) bestLabel = t.label;
+          break;
+        }
+      }
+    }
+
+    const msg = totalGross > 0
+      ? (bestLabel || `喜中 ${fmtMoney(totalGross)}`)
+      : (count > 1 ? `${count}张全军覆没，感谢为公益事业做贡献！` : '刮开“谢谢惠顾”，下张一定出奇迹！');
+    const { tax, netPrize } = recordLotteryWin(state, `刮刮乐·${card.name}${count > 1 ? `×${count}` : ''}`, totalCost, totalGross, msg);
+    state.lottery.lastDraw = {
+      type: 'scratch',
+      title: `${card.icon} ${card.name}${count > 1 ? `（${count}连刮）` : ''}`,
+      spent: totalCost, gross: totalGross, net: netPrize, tax,
+      badge: totalGross >= 100000 ? '👑 逆天改命头奖！' : (totalGross > totalCost ? `🎉 血赚！命中${hitCount}张` : (totalGross > 0 ? '回血小奖' : '公益先锋')),
+      detail: msg
+    };
+    if (totalGross === 0) state.stats.mood = clamp(state.stats.mood - 1, 0, 100);
+    else if (totalGross > totalCost) state.stats.mood = clamp(state.stats.mood + (totalGross >= 10000 ? 8 : 3), 0, 100);
+    showToast(totalGross > 0 ? `🎟️ ${msg}（实收 ${fmtMoney(netPrize)}）` : `😅 ${msg}`, totalGross >= 10000 ? 'success' : (totalGross > 0 ? 'primary' : 'warning'));
+    checkAchievements(state); autoSave(state); render();
+  }
+
+  function playLottoDraw(mult = 1) {
+    ensureV22State(state);
+    if (state.age < 18) return showToast('需满 18 岁方可购买双色球大奖彩票！', 'warning');
+    if (state.lottery.quarterlyBets >= 20) return showToast('本季理性购彩次数已达上限（20次），下季再搏头奖！', 'warning');
+    const cost = 2 * mult;
+    if (state.finance.cash < cost) return showToast(`现金不足，需 ${fmtMoney(cost)}`, 'error');
+
+    state.finance.cash -= cost;
+    state.lottery.quarterlyBets += 1;
+    const lot = state.lottery;
+    const myRed = lot.luckyRed || randomLuckyNumbers().red;
+    const myBlue = lot.luckyBlue || randInt(1, 16);
+    const luck = getLotteryLuckMult(state);
+
+    // 结合真实球号展示与适度放大可体验概率（让人一生真有机会圆梦大奖！）
+    const r = Math.random();
+    let tier = 0; // 0=未中, 6..1
+    let grossPerNote = 0;
+    let tierName = '未中奖';
+    let winRed, winBlue;
+
+    const pickWrongNums = (exclude, count, maxN) => {
+      const arr = [];
+      while (arr.length < count) {
+        const n = randInt(1, maxN);
+        if (!exclude.includes(n) && !arr.includes(n)) arr.push(n);
+      }
+      return arr;
+    };
+
+    if (r < 0.00065 * luck) {
+      // 🏆 一等奖！全中 6红 + 1蓝！
+      tier = 1;
+      const singleTop = clamp(roundInt(rand(5000000, 10000000)), 5000000, 10000000);
+      grossPerNote = Math.min(lot.jackpotPool, singleTop);
+      tierName = '👑 一等奖（6+1全中头奖！！）';
+      winRed = [...myRed]; winBlue = myBlue;
+    } else if (r < 0.0038 * luck) {
+      // 🔥 二等奖！中 6红 0蓝
+      tier = 2;
+      grossPerNote = roundInt(rand(150000, 520000));
+      tierName = '🔥 二等奖（6红全中巨奖！）';
+      winRed = [...myRed];
+      winBlue = pickWrongNums([myBlue], 1, 16)[0];
+    } else if (r < 0.015 * luck) {
+      // 三等奖：5红+1蓝
+      tier = 3; grossPerNote = 3000; tierName = '✨ 三等奖（5红+1蓝）';
+      winRed = [...myRed.slice(0, 5), ...pickWrongNums(myRed, 1, 33)].sort((a, b) => a - b);
+      winBlue = myBlue;
+    } else if (r < 0.055 * luck) {
+      // 四等奖：4红+1蓝
+      tier = 4; grossPerNote = 200; tierName = '🎉 四等奖（4红+1蓝）';
+      winRed = [...myRed.slice(0, 4), ...pickWrongNums(myRed, 2, 33)].sort((a, b) => a - b);
+      winBlue = myBlue;
+    } else if (r < 0.14 * luck) {
+      // 五等奖：3红+1蓝
+      tier = 5; grossPerNote = 10; tierName = '五等奖（小回血）';
+      winRed = [...myRed.slice(0, 3), ...pickWrongNums(myRed, 3, 33)].sort((a, b) => a - b);
+      winBlue = myBlue;
+    } else if (r < 0.25 * luck) {
+      // 六等奖：中蓝球
+      tier = 6; grossPerNote = 5; tierName = '六等奖（命中蓝球）';
+      winRed = [...myRed.slice(0, 1), ...pickWrongNums(myRed, 5, 33)].sort((a, b) => a - b);
+      winBlue = myBlue;
+    } else {
+      // 未中奖
+      const matchR = randInt(0, 3);
+      winRed = [...myRed.slice(0, matchR), ...pickWrongNums(myRed, 6 - matchR, 33)].sort((a, b) => a - b);
+      winBlue = pickWrongNums([myBlue], 1, 16)[0];
+    }
+
+    const totalGross = tier === 1 ? Math.min(lot.jackpotPool, grossPerNote * mult) : grossPerNote * mult;
+    if (tier === 1) lot.jackpotPool = Math.max(8000000, lot.jackpotPool - totalGross);
+    const { tax, netPrize } = recordLotteryWin(state, `双色球(${mult}倍)`, cost, totalGross, tierName);
+
+    lot.lastDraw = {
+      type: 'lotto',
+      title: `🔴🔵 双色球开奖（${mult}倍 · 投入 ${fmtMoney(cost)}）`,
+      myRed, myBlue, winRed, winBlue,
+      spent: cost, gross: totalGross, net: netPrize, tax,
+      badge: tier === 1 ? '👑 天降头奖！！' : (tier === 2 ? '🔥 二等巨奖！' : (tier > 0 ? tierName : '差一点就暴富')),
+      detail: totalGross > 0
+        ? `${tierName}！税前 ${fmtMoney(totalGross)}${tax > 0 ? `，代扣20%偶然所得税 ${fmtMoney(tax)}，实发 ${fmtMoney(netPrize)}！` : `，实发 ${fmtMoney(netPrize)}！`}`
+        : '本期未命中，蓝球擦肩而过，感谢助力公益！'
+    };
+
+    if (tier === 1 || tier === 2) {
+      showToast(`🎊 卧槽中大奖了！！${tierName} 实发 ${fmtMoney(netPrize)}！`, 'success');
+    } else if (totalGross > 0) {
+      showToast(`🎉 ${tierName} +${fmtMoney(netPrize)}`, 'primary');
+    } else {
+      showToast('😅 本期双色球未中奖，再接再厉！', 'warning');
+    }
+    checkAchievements(state); autoSave(state); render();
+  }
+
+  function betSportsMatch(pickIdx, stake) {
+    ensureV22State(state);
+    if (state.age < 18) return showToast('需满 18 岁方可参与赛事竞猜！', 'warning');
+    const m = state.lottery.currentMatch;
+    if (!m || m.betDone) return showToast('本季焦点大战已结算，下季更新全新赛事！', 'warning');
+    if (state.finance.cash < stake) return showToast(`现金不足，需 ${fmtMoney(stake)}`, 'error');
+
+    state.finance.cash -= stake;
+    m.betDone = true;
+    const inv = m.odds.map(o => 1 / o);
+    const invSum = inv.reduce((a, b) => a + b, 0);
+    const probs = inv.map(v => v / invSum);
+    const roll = Math.random();
+    let resultIdx = 2;
+    if (roll < probs[0]) resultIdx = 0;
+    else if (roll < probs[0] + probs[1]) resultIdx = 1;
+
+    const labels = [`${m.home} 胜`, '平局/加时', `${m.away} 胜`];
+    const won = resultIdx === pickIdx;
+    const gross = won ? roundInt(stake * m.odds[pickIdx]) : 0;
+    const detail = won
+      ? `🔥 绝杀命中！赛果「${labels[resultIdx]}」（赔率 ${m.odds[pickIdx]}x），狂揽 ${fmtMoney(gross)}！`
+      : `💨 爆冷翻车！赛果「${labels[resultIdx]}」，你押的「${labels[pickIdx]}」打水漂，步行街天台排队+1！`;
+    const { tax, netPrize } = recordLotteryWin(state, `赛事竞猜·${m.home}vs${m.away}`, stake, gross, detail);
+    state.lottery.lastDraw = {
+      type: 'sports',
+      title: `${m.league} · ${m.home} vs ${m.away}`,
+      spent: stake, gross, net: netPrize, tax,
+      badge: won ? `🏆 猜中 ${m.odds[pickIdx]}x` : '🌬️ 天台吹风',
+      detail
+    };
+    state.stats.mood = clamp(state.stats.mood + (won ? 7 : -4), 0, 100);
+    showToast(won ? `⚽ 绝杀红单！净收 ${fmtMoney(netPrize)}！` : '💨 竞猜翻车，理性看球莫上头！', won ? 'success' : 'warning');
+    checkAchievements(state); autoSave(state); render();
+  }
+
   function refreshMatchCandidates(channel) {
     const fee = channel === 'elite' ? 20000 : (channel === 'matchmaker' ? 3000 : 0);
     if (state.finance.cash < fee) return showToast(`需活动/红娘费 ${fmtMoney(fee)}`, 'error');
@@ -2850,14 +4255,22 @@
     showToast('已刷新本季相亲/邂逅人选！', 'success'); autoSave(state); render();
   }
   function pursueCandidate(candId) {
+    ensureV22State(state);
     if (state.romance.partner) return showToast('请先专心经营当前感情', 'warning');
     const c = state.romance.candidates.find(x => x.id === candId);
     if (!c) return;
     const nw = calcNetWorth(state);
-    let score = state.stats.charm * 0.45 + state.stats.eq * 0.45 + state.education.degreeRank * 2.2
+    const b = state.body || { looks: 65, height: 172 };
+    const sh = getBodyShape(state);
+    const heightBonus = state.gender === '男'
+      ? (b.height >= 180 ? 8 : (b.height >= 175 ? 4 : (b.height < 168 ? -4 : 0)))
+      : (b.height >= 162 && b.height <= 173 ? 5 : 1);
+    const shapeBonus = sh.key === 'fit' ? 8 : (sh.key === 'normal' ? 3 : (sh.key === 'fat' ? -7 : (sh.key === 'obese' ? -13 : 0)));
+    let score = state.stats.charm * 0.35 + (b.looks || 65) * 0.32 + state.stats.eq * 0.42 + state.education.degreeRank * 2.2
+      + heightBonus + shapeBonus
       + (state.assets.houses.length > 0 ? 14 : 0) + (state.assets.cars.some(x => x.templateId !== 'ebike') ? 6 : 0)
-      + (state.career.trackId === 'gov' ? 10 : 0) + Math.min(24, Math.log10(Math.max(10000, nw)) * 3.5);
-    const req = { poor: 45, working: 58, welloff: 74, rich: 92, elite: 112 }[c.familyKey] || 65;
+      + (state.career.trackId === 'gov' || state.career.trackId === 'media' ? 9 : 0) + Math.min(24, Math.log10(Math.max(10000, nw)) * 3.5);
+    const req = { poor: 54, working: 68, welloff: 84, rich: 102, elite: 122 }[c.familyKey] || 72;
     if (Math.random() < clamp(0.5 + (score - req) * 0.015, 0.14, 0.94)) {
       state.romance.status = 'dating'; state.romance.partner = { ...c }; state.romance.datingQuarters = 1; state.romance.candidates = [];
       state.stats.mood = clamp(state.stats.mood + 8, 0, 100);
@@ -2866,7 +4279,7 @@
     } else {
       state.stats.mood = clamp(state.stats.mood - 3, 0, 100);
       state.romance.candidates = state.romance.candidates.filter(x => x.id !== candId);
-      showToast('遗憾发了好人卡，提升实力或再刷一批缘分吧！', 'warning');
+      showToast('遗憾发了好人卡，去健身穿搭提升颜值实力，或再刷一批缘分吧！', 'warning');
     }
     autoSave(state); render();
   }
@@ -3450,6 +4863,10 @@
                   </div>
                 `).join('')}
               </div>
+              <div class="flex flex-wrap gap-2 text-xs muted mt-2">
+                <span>📏 身高基因潜力 <strong style="color:var(--fg)">~${d.adultHeightPot || 172}cm</strong></span>
+                <span>✨ 初始颜值底子 <strong class="text-primary">${d.baseLooks || 68}</strong></span>
+              </div>
             </div>
           </div>
 
@@ -3482,10 +4899,12 @@
   }
 
   function getNavTabs(s) {
+    ensureV22State(s);
+    const eLeft = s.daily ? s.daily.energy : 0;
     return [
       { id: 'main', label: '本季', full: '本季抉择', icon: '🧭', badge: '' },
       { id: 'finance', label: '投资', full: '投资与创业', icon: '📈', badge: (s.finance.ventures.length + s.finance.entities.length) || '' },
-      { id: 'shop', label: '房车', full: '房产车产购物', icon: '🏠', badge: s.assets.houses.length || '' },
+      { id: 'shop', label: '生活', full: '生活·彩票·房车', icon: '🛍️', badge: eLeft > 0 ? `⚡${eLeft}` : (s.assets.houses.length || '') },
       { id: 'family', label: '伴侣', full: '伴侣与家庭', icon: '❤️', badge: s.romance.status === 'married' ? '婚' : (s.romance.status === 'dating' ? '恋' : '') },
       { id: 'children', label: '子女', full: '子女成长', icon: '👶', badge: s.children.length || '' },
       { id: 'chronicle', label: '档案', full: '履历与成就', icon: '📜', badge: s.achievements.length || '' }
@@ -3510,12 +4929,16 @@
 
   function renderGameShell() {
     const s = state;
+    ensureV22State(s);
     const nw = calcNetWorth(s);
     const debt = getTotalDebt(s);
     const cyc = ECONOMY_CYCLES[s.economy];
     const yearNow = s.birthYear + s.age;
     const isDark = (document.documentElement.getAttribute('data-theme') || 'light') === 'dark';
     const tabs = getNavTabs(s);
+    const b = s.body;
+    const bmi = calcBMI(s);
+    const sh = getBodyShape(s);
 
     let body = '';
     if (s.tab === 'main') body = renderMainTab();
@@ -3588,6 +5011,26 @@
             </div>
           </div>
 
+          <!-- v3.0 动态身高·体重·BMI体型·颜值·体能状态条 -->
+          <div class="body-strip">
+            <div class="body-chip tabular">
+              <span class="muted">📏 身高</span>
+              <strong>${b.height.toFixed(1)}cm</strong>
+            </div>
+            <button onclick="window.LIFE.jumpTo('shop','daily')" class="body-chip tabular" style="cursor:pointer;text-align:left;" title="去日常休闲健身/煮饭管理身材">
+              <span class="muted">⚖️ ${b.weight.toFixed(1)}kg</span>
+              <span class="badge ${sh.tone}" style="padding:0 5px;font-size:10.5px;">${sh.label}${s.age >= 16 ? `·${bmi}` : ''}</span>
+            </button>
+            <button onclick="window.LIFE.jumpTo('shop','daily')" class="body-chip tabular" style="cursor:pointer;text-align:left;" title="颜值会随年龄、身材、运动、作息与穿搭动态变化">
+              <span class="muted">✨ 颜值</span>
+              <strong style="color:${b.looks >= 80 ? 'var(--error)' : (b.looks >= 62 ? 'var(--primary)' : 'var(--muted)')}">${b.looks}</strong>
+            </button>
+            <button onclick="window.LIFE.jumpTo('shop','daily')" class="body-chip tabular" style="cursor:pointer;text-align:left;" title="体能越高越不易发福与衰老">
+              <span class="muted">💪 体能</span>
+              <strong class="${b.fitScore >= 65 ? 'text-success' : ''}">${b.fitScore}</strong>
+            </button>
+          </div>
+
           <!-- 桌面端顶部标签 -->
           <div class="desktop-tabs">
             ${tabs.map(t => `
@@ -3605,8 +5048,12 @@
   }
 
   function buildKeyAffairs(s) {
+    ensureV22State(s);
     const items = [];
-    // 未满18岁专属重要事务：家庭背景、零花钱理财与下个升学大考倒计时
+    const sh = getBodyShape(s);
+    const eLeft = s.daily ? s.daily.energy : 0;
+
+    // 未满18岁专属重要事务：家庭背景、日常娱乐身材、彩票、零花钱理财与升学倒计时
     if (s.age < 18) {
       const nextMile = s.age < 3 ? '3岁入幼儿园' : (s.age < 6 ? '6岁幼升小' : (s.age < 12 ? '12岁小升初' : (s.age < 15 ? '15岁中考分流' : '18岁高考/解锁买房买车创业')));
       items.push({
@@ -3614,12 +5061,8 @@
         tag: `智力 ${s.stats.intellect}`, tone: 'badge-primary', tab: 'chronicle', sub: 'charts'
       });
       items.push({
-        icon: '🏁', title: '下个关键节点', desc: nextMile,
-        tag: '成长目标', tone: 'badge-warning', tab: 'chronicle', sub: 'logs'
-      });
-      items.push({
-        icon: '👨‍👩‍👧', title: '原生家庭', desc: `${s.city.name} · ${s.origin.label}（家底${fmtMoneyShort(s.origin.familyAssets)}）`,
-        tag: `亲密 ${s.parents.relation}`, tone: 'badge-success', tab: 'family', sub: ''
+        icon: '🎡', title: '日常休闲与成长', desc: `颜值 ${s.body.looks} · ${sh.label} · 运动/游戏/游乐场/看书`,
+        tag: eLeft > 0 ? `⚡剩${eLeft}点精力` : '下季回满', tone: eLeft > 0 ? 'badge-success' : 'badge-muted', tab: 'shop', sub: 'daily'
       });
       items.push({
         icon: '📈', title: s.age >= 12 ? '股市与今日情报' : '零花钱与基金',
@@ -3627,16 +5070,40 @@
         tag: s.age >= 12 ? `📡 ${(s.finance.marketIntel || []).length}条新快讯` : '买基金/看情报',
         tone: s.age >= 12 ? 'badge-warning' : 'badge-primary', tab: 'finance', sub: 'market'
       });
-      if (s.age >= 16) {
-        items.push({
-          icon: '🚀', title: '草根轻创 (已解锁)', desc: s.finance.ventures.length ? `已创办 ${s.finance.ventures.length} 家公司` : '小吃车/接单/MCN 16岁起航',
-          tag: '去创业', tone: 'badge-success', tab: 'finance', sub: 'startup'
-        });
-      }
+      items.push({
+        icon: '🎟️', title: '幸运刮刮乐/彩票', desc: `头奖池 ${fmtMoneyShort(s.lottery.jackpotPool)} · 试试手气`,
+        tag: '¥20起刮', tone: 'badge-warning', tab: 'shop', sub: 'lottery'
+      });
+      items.push({
+        icon: '👨‍👩‍👧', title: '原生家庭', desc: `${s.city.name} · ${s.origin.label}（家底${fmtMoneyShort(s.origin.familyAssets)}）`,
+        tag: `亲密 ${s.parents.relation}`, tone: 'badge-primary', tab: 'family', sub: ''
+      });
+      items.push({
+        icon: s.age >= 16 ? '🚀' : '🏁',
+        title: s.age >= 16 ? '草根轻创 (已解锁)' : '下个关键节点',
+        desc: s.age >= 16 ? (s.finance.ventures.length ? `已创办 ${s.finance.ventures.length} 家公司` : '小吃车/接单/MCN 16岁起航') : nextMile,
+        tag: s.age >= 16 ? '去创业' : '成长目标', tone: 'badge-success',
+        tab: s.age >= 16 ? 'finance' : 'chronicle', sub: s.age >= 16 ? 'startup' : 'logs'
+      });
       return items;
     }
 
-    // 1. 买房置业动态
+    // 1. 日常休闲与身材颜值管理（电影/旅游/健身/钓鱼/游戏/游乐场等11大类）
+    items.push({
+      icon: '🎡', title: '日常休闲与形象',
+      desc: `${sh.label} · 颜值${s.body.looks} · 健身/旅游/钓鱼/游乐场`,
+      tag: eLeft > 0 ? `⚡剩${eLeft}精力` : '已玩尽兴',
+      tone: eLeft > 0 ? 'badge-success' : 'badge-muted',
+      tab: 'shop', sub: 'daily'
+    });
+    // 2. 幸运彩票站（刮刮乐 / 双色球千万头奖 / 赛事竞猜）
+    items.push({
+      icon: '🎟️', title: '幸运彩票站',
+      desc: `头奖池 ${fmtMoneyShort(s.lottery.jackpotPool)} · 双色球/刮刮乐/竞猜`,
+      tag: s.lottery.bestWin >= 100000 ? `最高中${fmtMoneyShort(s.lottery.bestWin)}` : '搏千万头奖',
+      tone: 'badge-warning', tab: 'shop', sub: 'lottery'
+    });
+    // 3. 买房置业动态
     const studioDown = roundInt(getHousePrice(s, HOUSE_CATALOG[0]) * 0.3);
     const houseCount = s.assets.houses.length;
     {
@@ -3646,7 +5113,7 @@
       if (s.economy === 'recession' && s.finance.cash >= studioDown) hTag = '📉 抄底好时机';
       items.push({ icon: '🏠', title: '买房置业', desc: hStatus, tag: hTag, tone: hTone, tab: 'shop', sub: 'house' });
     }
-    // 2. 买车出行动态
+    // 4. 买车出行动态
     {
       const carCount = s.assets.cars.length;
       const topCar = carCount ? s.assets.cars[carCount - 1].name : '未购车（公共交通）';
@@ -3658,7 +5125,7 @@
         tab: 'shop', sub: 'car'
       });
     }
-    // 3. 配偶/相亲动态
+    // 5. 配偶/相亲动态
     {
       const p = s.romance.partner;
       let pDesc = '单身 · 可去相亲广场邂逅缘分';
@@ -3675,13 +5142,13 @@
       }
       items.push({ icon: '❤️', title: '配偶与婚恋', desc: pDesc, tag: pTag, tone: pTone, tab: 'family', sub: '' });
     }
-    // 4. 工作/学业动态
+    // 6. 工作/学业动态
     if (s.career.hasJob && !s.career.isRetired) {
       const tr = CAREER_TRACKS[s.career.trackId] || CAREER_TRACKS.industry;
       const nearPromo = s.career.level < tr.levels.length - 1 && s.career.performance >= 70;
       items.push({
         icon: '💼', title: '工作事业', desc: `${s.career.title} · 季薪${fmtMoneyShort(s.career.quarterlySalary)}`,
-        tag: nearPromo ? '🔥 冲刺晋升!' : '可转赛道',
+        tag: nearPromo ? '🔥 冲刺晋升!' : '8大赛道可转',
         tone: nearPromo ? 'badge-warning' : 'badge-primary',
         action: 'career'
       });
@@ -3697,7 +5164,7 @@
         tag: `智力 ${s.stats.intellect}`, tone: 'badge-primary', tab: 'chronicle', sub: 'charts'
       });
     }
-    // 5. 创业与投资动态
+    // 7. 创业与投资动态
     {
       const vc = s.finance.ventures.length;
       const ec = s.finance.entities.length;
@@ -3711,7 +5178,7 @@
         tab: 'finance', sub: vc > 0 || canLaunch ? 'startup' : 'market'
       });
     }
-    // 6. 子女成长动态
+    // 8. 子女成长动态
     if (s.children.length > 0) {
       const examKid = s.children.find(c => c.age === 14 || c.age === 17);
       items.push({
@@ -4408,9 +5875,273 @@
   }
 
   function renderShopTab() {
-    const s = state, sub = s.shopSubTab || 'house';
+    const s = state;
+    ensureV22State(s);
+    const sub = s.shopSubTab || 'daily';
     let body = '';
-    if (sub === 'house') {
+
+    if (sub === 'daily') {
+      const b = s.body, sh = getBodyShape(s), bmi = calcBMI(s);
+      const dFilter = s.dailyFilter || 'all';
+      const acts = DAILY_ACTIVITIES.filter(a => dFilter === 'all' || a.cat === dFilter);
+      const energy = s.daily.energy || 0;
+      const maxE = s.daily.maxEnergy || 4;
+      const cookLv = s.daily.cookingLv || 0;
+
+      const buildEffectBadges = (act) => {
+        const fx = act.fx || {};
+        const arr = [];
+        if (fx.weightSmart === 'sculpt' || fx.weightSmart === 'sculpt_pro') arr.push('身材智能塑形');
+        else if (typeof fx.weightSmart === 'number') arr.push(`减重${Math.abs(fx.weightSmart)}kg`);
+        else if (fx.weightDelta) arr.push(`体重${fx.weightDelta > 0 ? '+' : ''}${fx.weightDelta}kg`);
+        if (fx.looks) arr.push(`颜值${fx.looks > 0 ? '+' : ''}${fx.looks}`);
+        if (fx.fit) arr.push(`体能${fx.fit > 0 ? '+' : ''}${fx.fit}`);
+        if (fx.health) arr.push(`健康${fx.health > 0 ? '+' : ''}${fx.health}`);
+        if (fx.mood) arr.push(`心态${fx.mood > 0 ? '+' : ''}${fx.mood}`);
+        if (fx.intellect) arr.push(`智力+${fx.intellect}`);
+        if (fx.eq) arr.push(`情商+${fx.eq}`);
+        if (fx.charm) arr.push(`魅力+${fx.charm}`);
+        if (fx.partnerAff && s.romance.partner) arr.push(`伴侣+${fx.partnerAff}`);
+        if (fx.childBond && s.children.length) arr.push(`亲子+${fx.childBond}`);
+        return arr.slice(0, 5);
+      };
+
+      body = `
+        <div class="space-y-4">
+          <div class="market-hero space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div class="text-xs muted">生活日常消费 · 形象与身材管理（每季自动回满 ${maxE} 点精力）</div>
+                <div class="flex flex-wrap items-center gap-2 mt-1">
+                  <strong class="text-lg">📏 ${b.height.toFixed(1)}cm · ⚖️ ${b.weight.toFixed(1)}kg</strong>
+                  <span class="badge ${sh.tone}">${sh.label}${s.age >= 16 ? ` · BMI ${bmi}` : ''}</span>
+                  <span class="badge badge-primary">✨ 颜值 ${b.looks}</span>
+                  <span class="badge badge-success">💪 体能 ${b.fitScore}</span>
+                </div>
+              </div>
+              <div class="subtle-box px-3 py-2 text-xs flex items-center gap-2">
+                <span class="muted">本季剩余精力</span>
+                <div class="energy-pips">
+                  ${Array.from({ length: maxE }, (_, i) => `<span class="energy-pip ${i < energy ? 'on' : ''}"></span>`).join('')}
+                </div>
+                <strong class="tabular text-primary">${energy}/${maxE}</strong>
+              </div>
+            </div>
+            <div class="flex flex-wrap gap-3 text-xs muted tabular">
+              <span>🍳 厨艺 Lv.${cookLv}${cookLv > 0 ? `（做饭省${Math.min(35, cookLv * 4)}%）` : ''}</span>
+              <span>🏋️ 累计运动 ${s.daily.workoutTotal || 0}次</span>
+              <span>🎣 钓鱼传奇巨物 ${s.daily.fishingBigCatch || 0}次</span>
+              <span>✨ 累计体验 ${s.daily.totalCount || 0}次</span>
+            </div>
+            ${s.daily.lastNote ? `
+              <div class="subtle-box px-3 py-2 text-xs leading-relaxed" style="background:var(--card);white-space:pre-line;">
+                <strong>📝 刚刚体验：</strong>${escapeHtml(s.daily.lastNote)}
+              </div>
+            ` : ''}
+          </div>
+
+          <div class="card p-4 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="text-base font-bold" style="margin:0;">🎡 11大类生活日常消费（${acts.length}项 · 触发隐藏彩蛋！）</h3>
+              <span class="text-xs muted">可用现金 <strong class="tabular" style="color:var(--fg)">${fmtMoney(s.finance.cash)}</strong></span>
+            </div>
+            <div class="filter-pills">
+              ${DAILY_CATEGORIES.map(c => `
+                <button onclick="window.LIFE.setDailyFilter('${c.id}')" class="fpill ${dFilter === c.id ? 'active' : ''}">${c.label}</button>
+              `).join('')}
+            </div>
+
+            <div class="grid grid-auto-3 gap-3">
+              ${acts.map(act => {
+                const cookDisc = act.cat === 'cooking' ? Math.max(0.65, 1 - cookLv * 0.04) : 1;
+                const price = roundInt(act.price * cookDisc);
+                const tooYoung = s.age < act.minAge;
+                const noEnergy = energy < act.energy;
+                const noCash = s.finance.cash < price;
+                const disabled = tooYoung || noEnergy || noCash;
+                const btnText = tooYoung ? `需满${act.minAge}岁` : (noEnergy ? '精力不足(下季满)' : (noCash ? '现金不足' : `${price > 0 ? fmtMoney(price) : '免费'} · 去体验`));
+                return `
+                  <div class="daily-card text-xs">
+                    <div class="space-y-2">
+                      <div class="flex items-start justify-between gap-2">
+                        <strong class="text-sm">${act.icon} ${act.name}</strong>
+                        <span class="badge badge-muted shrink-0">⚡${act.energy}</span>
+                      </div>
+                      <div class="muted leading-relaxed">${act.desc}</div>
+                      <div class="flex flex-wrap gap-1">
+                        ${buildEffectBadges(act).map(t => `<span class="badge badge-muted" style="padding:1px 6px;font-size:11px;">${t}</span>`).join('')}
+                      </div>
+                    </div>
+                    <button onclick="window.LIFE.doDailyActivity('${act.id}')" ${disabled ? 'disabled' : ''} class="btn ${disabled ? 'btn-ghost' : 'btn-primary'} btn-sm w-full">${btnText}</button>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+    } else if (sub === 'lottery') {
+      const lot = s.lottery;
+      const betsLeft = Math.max(0, 20 - (lot.quarterlyBets || 0));
+      const netProfit = (lot.totalWon || 0) - (lot.totalSpent || 0);
+      const m = lot.currentMatch;
+      const last = lot.lastDraw;
+      const pad2 = (n) => String(n).padStart(2, '0');
+
+      body = `
+        <div class="space-y-4">
+          <div class="lotto-hero space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div class="text-xs muted">🎟️ 人间百年官方幸运彩票站 · 万一真的中大奖呢！</div>
+                <div class="flex flex-wrap items-baseline gap-2 mt-1">
+                  <span class="text-xs font-bold">🏆 本季头奖超级奖池</span>
+                  <span class="text-2xl font-extrabold tabular text-error">${fmtMoney(lot.jackpotPool)}</span>
+                </div>
+              </div>
+              <div class="flex flex-wrap gap-1">
+                <span class="badge badge-warning">本季剩余购彩 ${betsLeft}/20次</span>
+                ${lot.jackpotCount > 0 ? `<span class="badge badge-error">👑 已中头奖 ${lot.jackpotCount}次</span>` : ''}
+              </div>
+            </div>
+            <div class="grid grid-3 gap-2 text-xs tabular">
+              <div class="subtle-box px-3 py-2" style="background:var(--card);">
+                <div class="muted">累计投入 / 税后总中奖</div>
+                <strong>${fmtMoneyShort(lot.totalSpent)} / <span class="text-error">${fmtMoneyShort(lot.totalWon)}</span></strong>
+              </div>
+              <div class="subtle-box px-3 py-2" style="background:var(--card);">
+                <div class="muted">购彩净盈亏</div>
+                <strong style="color:${netProfit >= 0 ? 'var(--error)' : 'var(--success)'}">${netProfit >= 0 ? '+' : ''}${fmtMoneyShort(netProfit)}</strong>
+              </div>
+              <div class="subtle-box px-3 py-2" style="background:var(--card);">
+                <div class="muted">生涯单次最高中奖</div>
+                <strong class="text-primary">${lot.bestWin > 0 ? fmtMoney(lot.bestWin) : '尚未中奖'}</strong>
+              </div>
+            </div>
+          </div>
+
+          ${last ? `
+            <div class="card p-4 space-y-2 text-xs" style="border-color:${last.gross >= 10000 ? 'var(--error-border)' : (last.gross > 0 ? 'var(--warning-border)' : 'var(--border)')};">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <strong class="text-sm">${escapeHtml(last.title)}</strong>
+                <span class="badge ${last.gross >= 10000 ? 'badge-error' : (last.gross > 0 ? 'badge-warning' : 'badge-muted')}">${escapeHtml(last.badge)}</span>
+              </div>
+              ${last.type === 'lotto' && last.winRed ? `
+                <div class="space-y-1 py-1">
+                  <div class="muted">本期开奖号码（金框为命中号码）：</div>
+                  <div class="ball-row">
+                    ${last.winRed.map(n => `<span class="lotto-ball red ${last.myRed.includes(n) ? 'hit' : 'dim'}">${pad2(n)}</span>`).join('')}
+                    <span class="lotto-ball blue ${last.myBlue === last.winBlue ? 'hit' : 'dim'}">${pad2(last.winBlue)}</span>
+                  </div>
+                </div>
+              ` : ''}
+              <div class="leading-relaxed">${escapeHtml(last.detail)}</div>
+            </div>
+          ` : ''}
+
+          <!-- 1. 超级双色球（冲击千万头奖！） -->
+          <div class="card p-4 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 class="text-base font-bold" style="margin:0;">🔴🔵 超级双色球 · 冲击千万改命头奖</h3>
+                <div class="text-xs muted mt-1">6红+1蓝即中一等奖（最高受奖池封顶，超1万按法规代扣20%偶然所得税；满18岁可购）</div>
+              </div>
+              <button onclick="window.LIFE.rerollLuckyNums()" class="btn btn-ghost btn-sm">🎲 机选换号</button>
+            </div>
+            <div class="subtle-box p-3 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div class="text-xs muted mb-2">你的当前心水守号：</div>
+                <div class="ball-row">
+                  ${(lot.luckyRed || [3, 8, 15, 21, 27, 31]).map(n => `<span class="lotto-ball red">${pad2(n)}</span>`).join('')}
+                  <span class="lotto-ball blue">${pad2(lot.luckyBlue || 7)}</span>
+                </div>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <button onclick="window.LIFE.playLottoDraw(1)" ${s.age < 18 || betsLeft <= 0 || s.finance.cash < 2 ? 'disabled' : ''} class="btn btn-ghost btn-sm">单注 ¥2</button>
+                <button onclick="window.LIFE.playLottoDraw(5)" ${s.age < 18 || betsLeft <= 0 || s.finance.cash < 10 ? 'disabled' : ''} class="btn btn-ghost btn-sm">5倍 ¥10</button>
+                <button onclick="window.LIFE.playLottoDraw(10)" ${s.age < 18 || betsLeft <= 0 || s.finance.cash < 20 ? 'disabled' : ''} class="btn btn-primary btn-sm">10倍 ¥20</button>
+                <button onclick="window.LIFE.playLottoDraw(50)" ${s.age < 18 || betsLeft <= 0 || s.finance.cash < 100 ? 'disabled' : ''} class="btn btn-danger btn-sm">50倍豪搏 ¥100</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 2. 即开刮刮乐 -->
+          <div class="card p-4 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="text-base font-bold" style="margin:0;">🧧 即开刮刮乐（即买即刮 · 最高百万头奖！）</h3>
+              <span class="text-xs muted">${s.age < 18 ? '未满18岁可体验 ¥20 趣味款' : '支持单张手气或五连畅刮'}</span>
+            </div>
+            <div class="grid grid-auto-3 gap-3">
+              ${SCRATCH_CARDS.map(card => {
+                const locked = s.age < 18 && card.id !== 'sc20';
+                return `
+                  <div class="subtle-box p-3 flex flex-col justify-between gap-3 text-xs">
+                    <div class="space-y-1">
+                      <div class="flex justify-between items-center gap-1">
+                        <strong class="text-sm">${card.icon} ${card.name}</strong>
+                        <span class="badge badge-error">顶奖${fmtMoneyShort(card.maxPrize)}</span>
+                      </div>
+                      <div class="muted leading-relaxed">${card.desc}</div>
+                      <div class="tabular">单张售价 <strong class="text-primary">${fmtMoney(card.price)}</strong></div>
+                    </div>
+                    <div class="grid grid-2 gap-2">
+                      <button onclick="window.LIFE.buyScratchCard('${card.id}',1)" ${locked || betsLeft < 1 || s.finance.cash < card.price ? 'disabled' : ''} class="btn btn-primary btn-sm">刮 1 张</button>
+                      <button onclick="window.LIFE.buyScratchCard('${card.id}',5)" ${locked || betsLeft < 5 || s.finance.cash < card.price * 5 ? 'disabled' : ''} class="btn btn-ghost btn-sm">5连刮(${fmtMoneyShort(card.price * 5)})</button>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+
+          <!-- 3. 体育焦点单关竞猜 -->
+          ${m ? `
+            <div class="card p-4 space-y-3 text-xs">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 class="text-base font-bold" style="margin:0;">⚽ 焦点赛事单关竞猜（步行街天台杯）</h3>
+                  <div class="muted mt-1">${m.league}：<strong>${m.home}</strong> VS <strong>${m.away}</strong>（每季一场，满18岁开放）</div>
+                </div>
+                <span class="badge ${m.betDone ? 'badge-muted' : 'badge-warning'}">${m.betDone ? '本季已结算' : '火热开盘中'}</span>
+              </div>
+              <div class="grid grid-3 gap-2">
+                ${[
+                  [0, `${m.home} 胜`, m.odds[0]],
+                  [1, '平局 / 加时', m.odds[1]],
+                  [2, `${m.away} 胜`, m.odds[2]]
+                ].map(([idx, lbl, odd]) => `
+                  <div class="subtle-box p-3 space-y-2 text-center">
+                    <div class="font-bold">${lbl}</div>
+                    <div class="text-base font-extrabold tabular text-primary">${odd.toFixed(2)}x</div>
+                    <div class="grid grid-2 gap-1">
+                      <button onclick="window.LIFE.betSportsMatch(${idx},500)" ${s.age < 18 || m.betDone || s.finance.cash < 500 ? 'disabled' : ''} class="btn btn-ghost btn-sm">¥500</button>
+                      <button onclick="window.LIFE.betSportsMatch(${idx},3000)" ${s.age < 18 || m.betDone || s.finance.cash < 3000 ? 'disabled' : ''} class="btn btn-primary btn-sm">¥3千</button>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          ` : ''}
+
+          ${lot.history && lot.history.length ? `
+            <div class="card p-4 space-y-2 text-xs">
+              <div class="font-bold">📜 近期购彩战绩</div>
+              <div class="grid grid-auto-2 gap-2">
+                ${lot.history.slice(0, 6).map(h => `
+                  <div class="subtle-box px-3 py-2 flex items-center justify-between gap-2">
+                    <div class="min-w-0">
+                      <div class="font-semibold truncate">${escapeHtml(h.game)}</div>
+                      <div class="muted truncate">${h.age}岁Q${h.quarter} · 投入${fmtMoneyShort(h.spent)}</div>
+                    </div>
+                    <strong class="tabular shrink-0 ${h.net > h.spent ? 'text-error' : 'muted'}">${h.net > 0 ? `+${fmtMoneyShort(h.net)}` : '未中'}</strong>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          ` : ''}
+        </div>
+      `;
+    } else if (sub === 'house') {
       body = `
         <div class="space-y-4">
           ${s.assets.houses.length ? `
@@ -4510,7 +6241,13 @@
     return `
       <div class="space-y-3">
         <div class="subtabs">
-          ${[['house', '🏠 房产置业'], ['car', '🚗 爱车展厅'], ['life', '✨ 品质养生养老']].map(([id, lbl]) => `
+          ${[
+            ['daily', `🎡 日常休闲(⚡${s.daily.energy})`],
+            ['lottery', '🎟️ 幸运彩票'],
+            ['house', '🏠 房产置业'],
+            ['car', '🚗 爱车展厅'],
+            ['life', '✨ 品质养生']
+          ].map(([id, lbl]) => `
             <button onclick="window.LIFE.setShopSub('${id}')" class="btn btn-sm ${sub === id ? 'btn-primary' : 'btn-ghost'}">${lbl}</button>
           `).join('')}
         </div>
@@ -4546,7 +6283,7 @@
             <div class="flex flex-wrap justify-between gap-2">
               <div>
                 <div class="flex items-center gap-2"><strong class="text-lg">${escapeHtml(p.name)}</strong><span class="badge ${s.romance.status === 'married' ? 'badge-success' : 'badge-primary'}">${s.romance.status === 'married' ? `已婚 · 携手${Math.floor(s.romance.marriedQuarters / 4)}年` : `热恋${s.romance.datingQuarters}季`}</span></div>
-                <div class="text-xs muted mt-1">${p.gender} · ${p.age}岁 · ${p.job} · ${p.source}</div>
+                <div class="text-xs muted mt-1">${p.gender} · ${p.age}岁${p.height ? ` · ${p.height}cm` : ''} · ${p.job} · ${p.source}</div>
               </div>
               <div class="text-right"><div class="text-xs muted">感情值</div><div class="text-lg font-extrabold tabular text-primary">${p.affection}/100</div></div>
             </div>
@@ -4568,7 +6305,7 @@
         ` : `
           <div class="card p-4 space-y-3">
             <div class="flex flex-wrap justify-between items-center gap-2">
-              <div><h3 class="text-base font-bold" style="margin:0;">💘 缘分邂逅与相亲广场</h3><div class="text-xs muted">家境、收入、支持度、性格一目了然</div></div>
+              <div><h3 class="text-base font-bold" style="margin:0;">💘 缘分邂逅与相亲广场</h3><div class="text-xs muted">自身身高(${s.body.height.toFixed(0)}cm)、身材(${getBodyShape(s).label})与颜值(${s.body.looks})均影响牵手率！</div></div>
               <div class="flex flex-wrap gap-1">
                 <button onclick="window.LIFE.refreshMatch('mixed')" class="btn btn-ghost btn-sm">免费刷新</button>
                 <button onclick="window.LIFE.refreshMatch('matchmaker')" class="btn btn-ghost btn-sm">红娘(¥3千)</button>
@@ -4580,7 +6317,7 @@
                 ${s.romance.candidates.map(c => `
                   <div class="subtle-box p-3 space-y-2 text-xs">
                     <div class="flex justify-between gap-2">
-                      <div><strong class="text-sm">${escapeHtml(c.name)} · ${c.age}岁 · ${c.job}</strong><div class="muted">${c.source} · 颜值 ${c.beauty}</div></div>
+                      <div><strong class="text-sm">${escapeHtml(c.name)} · ${c.age}岁${c.height ? ` · ${c.height}cm` : ''} · ${c.job}</strong><div class="muted">${c.source} · 颜值 ${c.beauty}</div></div>
                       <span class="badge ${c.familyKey === 'elite' || c.familyKey === 'rich' ? 'badge-warning' : 'badge-primary'}">${c.familyLabel}</span>
                     </div>
                     <div class="grid grid-3 gap-1 text-center">
@@ -4786,10 +6523,12 @@
             <strong class="text-primary">💬 JR 高亮锐评：</strong>${ev.jrComment}
           </div>
           <div class="grid grid-auto-2 gap-2 text-xs">
-            <div class="subtle-box p-3"><div class="muted">出身起点</div><strong class="text-sm">${s.city.name}·${s.origin.label}</strong></div>
+            <div class="subtle-box p-3"><div class="muted">出身与定居城市</div><strong class="text-sm">${s.city.name}·${s.origin.label}</strong></div>
             <div class="subtle-box p-3"><div class="muted">巅峰 / 终局净资产</div><strong class="text-sm tabular text-primary">${fmtMoney(ev.peakNW)}</strong> <span class="muted">（终局 ${fmtMoney(nw)}）</span></div>
             <div class="subtle-box p-3"><div class="muted">学历与职位</div><strong class="text-sm">${s.education.level} · ${s.career.title}</strong></div>
             <div class="subtle-box p-3"><div class="muted">家庭与传承</div><strong class="text-sm">${s.children.length}子女 · ${s.assets.houses.length}套房 · ${s.achievements.length}成就</strong></div>
+            ${s.body ? `<div class="subtle-box p-3"><div class="muted">巅峰身高 / 峰值颜值</div><strong class="text-sm tabular">${(s.body.peakHeight || s.body.height).toFixed(1)}cm · 峰值颜值 ${s.body.peakLooks || s.body.looks}</strong> <span class="muted">（终局 ${s.body.weight.toFixed(1)}kg）</span></div>` : ''}
+            ${s.lottery ? `<div class="subtle-box p-3"><div class="muted">生活休闲与彩运</div><strong class="text-sm tabular">休闲 ${s.daily ? (s.daily.totalCount || 0) : 0}次 · 购彩最高中 ${s.lottery.bestWin > 0 ? fmtMoneyShort(s.lottery.bestWin) : '未中大奖'}</strong></div>` : ''}
           </div>
           <div class="grid grid-chart-split gap-3">
             <div class="subtle-box p-3"><div class="text-xs font-bold mb-2">一生财富走势</div><canvas id="wealth-chart" class="w-full" style="height:200px;display:block;"></canvas></div>
@@ -5043,7 +6782,10 @@
     updateDraftName: (val) => { if (draftBirth && val.trim()) draftBirth.name = val.trim().slice(0, 10); },
     updateDraftGender: (g) => {
       if (!draftBirth) draftBirth = generateDraftBirth(null, g);
-      draftBirth.gender = g; draftBirth.name = randomFullName(g); render();
+      draftBirth.gender = g;
+      draftBirth.name = randomFullName(g);
+      draftBirth.adultHeightPot = g === '男' ? randInt(167, 190) : randInt(155, 176);
+      render();
     },
     pickCustomCity: (key) => {
       draftBirth = buildDraftFromConfig({
@@ -5101,6 +6843,7 @@
     setFundFilter: (f) => { if (state) { state.fundFilter = f; render(); } },
     setEntityFilter: (f) => { if (state) { state.entityFilter = f; render(); } },
     setStartupFilter: (f) => { if (state) { state.startupFilter = f; render(); } },
+    setDailyFilter: (f) => { if (state) { state.dailyFilter = f; render(); } },
     jumpTo: (tab, sub) => {
       if (!state) return;
       state.tab = tab;
@@ -5118,6 +6861,7 @@
     tradeFund, tradeStock, buyEntity, setEntityStrategy, upgradeEntity, sellEntity,
     launchStartup, ventureAction,
     buyHouse, toggleHouseRent, sellHouse, buyCar, sellCar, buyLifestyleItem,
+    doDailyActivity, rerollLuckyNums, buyScratchCard, playLottoDraw, betSportsMatch,
     refreshMatch: refreshMatchCandidates, pursue: pursueCandidate, partnerInteract, visitParents,
     setChildStyle: setChildEduStyle, accompanyChild, helpChildHouse,
     openSaveModal, saveToSlot, loadFromSlot, deleteSlot, copySaveCode, importSaveCode, exportJsonFile, importJsonFile,
