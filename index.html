@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>人间百年 · 0-100岁随机人生模拟器</title>
+  <meta name="description" content="0-100岁随机人生模拟小游戏：零外链免VPN手机直连，按春夏秋冬季度推进，涵盖升学科研职场创业、股票基金房产车产、相亲婚恋育儿养老与多槽位自由存档读档。" />
+  <meta name="theme-color" content="#1e3a5f" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="人间百年" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="stylesheet" href="./styles.css?v=2.0.0" />
+</head>
+<body>
+  <div id="app" class="app-container"></div>
+  <div id="mobile-nav-root"></div>
+  <div id="toast-root" class="toast-root"></div>
+  <div id="modal-root"></div>
+  <script src="./app.js?v=2.0.0"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+  </script>
+</body>
+</html>

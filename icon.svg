@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1E3A5F"/>
+      <stop offset="100%" stop-color="#0F1F36"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F6D365"/>
+      <stop offset="100%" stop-color="#D98A2B"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <rect x="38" y="38" width="436" height="436" rx="84" fill="none" stroke="url(#gold)" stroke-width="10" stroke-opacity="0.55"/>
+  <circle cx="256" cy="194" r="96" fill="none" stroke="url(#gold)" stroke-width="12" stroke-opacity="0.28"/>
+  <text x="256" y="218" text-anchor="middle" fill="#FAF6EE" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="112" font-weight="800" letter-spacing="8">百年</text>
+  <text x="256" y="330" text-anchor="middle" fill="url(#gold)" font-family="-apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif" font-size="50" font-weight="700" letter-spacing="10">人间模拟</text>
+  <text x="256" y="400" text-anchor="middle" fill="#CBD5E1" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="32" font-weight="600" letter-spacing="4">0 — 100</text>
+</svg>

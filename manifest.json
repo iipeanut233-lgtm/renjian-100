@@ -1,0 +1,18 @@
+{
+  "name": "人间百年 · 0-100岁模拟人生",
+  "short_name": "人间百年",
+  "description": "从出生到百岁的随机人生模拟小游戏，按春夏秋冬逐季推进，支持多槽位存档读档与离线畅玩。",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f6f3ec",
+  "theme_color": "#1e3a5f",
+  "lang": "zh-CN",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
