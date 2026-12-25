@@ -463,3 +463,153 @@ table.data-table td { padding: 9px 10px 9px 0; border-bottom: 1px solid var(--bo
   font-weight: 600;
 }
 .range-input { width: 100%; accent-color: var(--primary); }
+
+/* v2.2 专业行情终端、情报真伪核查与高级资产卡样式 */
+.market-hero {
+  background: linear-gradient(135deg, var(--card) 0%, var(--primary-soft) 100%);
+  border: 1.5px solid var(--primary-border);
+  border-radius: 15px;
+  padding: 14px 16px;
+  box-shadow: var(--shadow-sm);
+}
+.pill-up {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  background: var(--error-soft);
+  color: var(--error);
+  border: 1px solid var(--error-border);
+}
+.pill-down {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  background: var(--success-soft);
+  color: var(--success);
+  border: 1px solid var(--success-border);
+}
+.intel-card {
+  position: relative;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--primary);
+  border-radius: 11px;
+  padding: 12px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.intel-card.intel-bull { border-left-color: var(--error); }
+.intel-card.intel-bear { border-left-color: var(--success); }
+.intel-card.intel-true { background: var(--warning-soft); border-color: var(--warning-border); border-left-color: var(--warning); }
+.intel-card.intel-fake { background: var(--primary-soft); border-color: var(--primary-border); border-left-color: var(--primary); }
+
+.quote-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  padding: 13px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 9px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.quote-card:hover {
+  border-color: var(--primary-border);
+  box-shadow: var(--shadow-sm);
+}
+.quote-card.has-intel {
+  border-color: var(--warning-border);
+  box-shadow: 0 0 0 1px var(--warning-border);
+}
+.quote-card.is-held {
+  background: linear-gradient(180deg, var(--card) 75%, var(--primary-soft) 100%);
+}
+.trade-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+}
+.trade-btn {
+  padding: 5px 2px;
+  border-radius: 7px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid var(--border);
+  background: var(--subtle);
+  color: var(--fg);
+  text-align: center;
+  touch-action: manipulation;
+  transition: opacity 0.12s, transform 0.1s, border-color 0.12s;
+}
+.trade-btn:active:not(:disabled) { transform: scale(0.96); }
+.trade-btn:disabled { opacity: 0.38; cursor: not-allowed; }
+.trade-btn.buy { background: var(--error-soft); color: var(--error); border-color: var(--error-border); }
+.trade-btn.sell { background: var(--success-soft); color: var(--success); border-color: var(--success-border); }
+.trade-btn.buy-strong { background: var(--error); color: #fff; border-color: var(--error); }
+
+.filter-pills {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  -webkit-overflow-scrolling: touch;
+}
+.filter-pills::-webkit-scrollbar { height: 0; }
+.fpill {
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  border: 1px solid var(--border);
+  background: var(--subtle);
+  color: var(--muted);
+  transition: all 0.14s ease;
+}
+.fpill.active {
+  background: var(--primary);
+  color: var(--primary-fg);
+  border-color: var(--primary);
+}
+.sentiment-bar {
+  height: 7px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--success) 0%, #eab308 50%, var(--error) 100%);
+  position: relative;
+  margin-top: 4px;
+}
+.sentiment-dot {
+  position: absolute;
+  top: -3px;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: var(--card);
+  border: 2.5px solid var(--fg);
+  transform: translateX(-50%);
+  transition: left 0.25s ease;
+}
+.detail-link {
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  text-align: left;
+  font-weight: 700;
+  color: var(--fg);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.detail-link:hover { color: var(--primary); text-decoration: underline; }
+
