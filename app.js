@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = 'v2.2';
+  const APP_VERSION = 'v2.2.1';
   const AUTO_SAVE_KEY = 'renjian100_autosave_v2';
   const SLOTS_KEY = 'renjian100_slots_v2';
   const HOF_KEY = 'renjian100_hof_v2';
@@ -808,22 +808,61 @@
     return s;
   }
 
+  function getProVerifyFee(s) {
+    const nw = Math.max(0, calcNetWorth(s));
+    const base = s.age < 18 ? 15000 : 28000;
+    const scaled = roundInt(nw * 0.018);
+    return clamp(Math.max(base, scaled), base, 600000);
+  }
+
   function stepMarketSession(s, isDailyPulse = false) {
     ensureV22State(s);
     const cyc = ECONOMY_CYCLES[s.economy] || ECONOMY_CYCLES.normal;
     const luckBoost = s.talents.reduce((sum, t) => sum + (t.effects.investLuck || 0), 0);
     const scale = isDailyPulse ? 0.55 : 1.0;
 
-    // 1) 结算上期/昨日情报真伪：真消息兑现暴涨/暴跌，假消息主力反向收割或假利空洗盘拉升！
+    // 1) 结算上期/昨日情报：打破死板套路，加入见光死、靴子落地、提前消化、游资将错就错等真实股市随机剧本！
     const fundShocks = {};
     const stockShocks = {};
     const settledNews = [];
 
     for (const item of (s.finance.marketIntel || [])) {
-      const sign = item.isTrue
-        ? (item.dir === 'bull' ? 1 : -1)
-        : (item.dir === 'bull' ? -1 : 1);
-      const shock = sign * item.strength * rand(0.76, 1.24) * (isDailyPulse ? 0.88 : 1.0);
+      const r = Math.random();
+      let shock = 0;
+      let outcomeTag = '';
+      const dirSign = item.dir === 'bull' ? 1 : -1;
+
+      if (item.isTrue) {
+        if (r < 0.65) {
+          // 如期兑现
+          shock = dirSign * item.strength * rand(0.72, 1.25);
+          outcomeTag = item.dir === 'bull' ? '✅ 真利好·兑现拉升' : '✅ 真利空·兑现下挫';
+        } else if (r < 0.86) {
+          // 利好见光死 / 利空靴子落地反涨
+          shock = -dirSign * item.strength * rand(0.38, 0.72);
+          outcomeTag = item.dir === 'bull' ? '⚡ 真消息·利好见光死' : '⚡ 真消息·利空出尽反涨';
+        } else {
+          // 市场提前消化
+          shock = rand(-0.04, 0.045);
+          outcomeTag = '〰️ 真消息·市场已消化';
+        }
+      } else {
+        if (r < 0.63) {
+          // 假消息证伪反转打脸
+          shock = -dirSign * item.strength * rand(0.70, 1.22);
+          outcomeTag = item.dir === 'bull' ? '🚫 假利好·诱多砸盘' : '🚫 假利空·洗盘暴拉';
+        } else if (r < 0.84) {
+          // 游资将错就错/恐慌惯性继续演绎
+          shock = dirSign * item.strength * rand(0.45, 0.85);
+          outcomeTag = item.dir === 'bull' ? '🤡 假消息·游资照炒拉升' : '🤡 假消息·恐慌惯性续跌';
+        } else {
+          // 公司火速辟谣，窄幅震荡
+          shock = rand(-0.04, 0.04);
+          outcomeTag = '〰️ 假消息·辟谣波澜不惊';
+        }
+      }
+
+      if (isDailyPulse) shock *= 0.88;
       if (item.targetType === 'fund') {
         fundShocks[item.targetId] = (fundShocks[item.targetId] || 0) + shock;
       } else {
@@ -837,6 +876,8 @@
         dir: item.dir,
         headline: item.headline,
         isTrue: item.isTrue,
+        outcomeTag,
+        proMiss: item.status === 'verified_pro' && item.guessedTruth !== item.isTrue,
         actualShock: shock
       });
     }
@@ -891,6 +932,8 @@
         dir: sn.dir,
         headline: sn.headline,
         isTrue: sn.isTrue,
+        outcomeTag: sn.outcomeTag,
+        proMiss: sn.proMiss,
         actualPct: typeof sn.finalPct === 'number' ? sn.finalPct : sn.actualShock
       });
     }
@@ -2561,31 +2604,44 @@
     const item = state.finance.marketIntel.find(x => x.id === intelId);
     if (!item) return;
     if (mode === 'pro') {
-      if (item.status === 'verified_pro') return showToast('该消息已完成机构尽调核实', 'primary');
-      const fee = state.age < 16 ? 1000 : 3000;
-      if (state.finance.cash < fee) return showToast(`机构专业核查需 ${fmtMoney(fee)}`, 'error');
+      if (item.status === 'verified_pro') return showToast('已购买该条消息的机构尽调研报', 'primary');
+      const fee = getProVerifyFee(state);
+      if (state.finance.cash < fee) return showToast(`付费机构尽调需 ${fmtMoney(fee)}（现金不足）`, 'error');
       state.finance.cash -= fee;
       item.status = 'verified_pro';
-      item.guessedTruth = item.isTrue;
-      if (item.isTrue) {
-        item.verifyNote = item.dir === 'bull'
-          ? '✅ 机构核实为真：利好基本面属实，下个交易日大概率强势拉升！'
-          : '✅ 机构核实为真：利空冲击属实，持仓建议及时减仓避险！';
-      } else {
-        item.verifyNote = item.dir === 'bull'
-          ? '🚫 机构证伪：纯属主力小作文诱多出货！下个交易日极可能反向砸盘！'
-          : '🚫 机构证伪：实为恶意假利空洗盘吸筹！下个交易日大概率暴力反拉，黄金坑！';
-      }
-      showToast(item.isTrue ? `✅ 核查完成：「${item.targetName}」消息属实！` : `🚫 识破假消息：「${item.targetName}」将反向走势！`, item.isTrue ? 'warning' : 'success');
-    } else {
-      if (item.status !== 'unverified') return showToast('已完成初步研判，如需100%确认请用机构核查', 'primary');
-      const acc = clamp(0.56 + (state.stats.intellect + state.stats.eq) * 0.0018 + (hasTalent(state, 'stock_sense') ? 0.1 : 0), 0.56, 0.90);
+      // 现实中机构尽调也不是100%准！准确率约 76%~88%，仍有 12%~24% 看走眼/反指翻车风险
+      const acc = clamp(
+        0.76 + state.stats.eq * 0.0008 + (hasItem(state, 'mba') ? 0.04 : 0) + (hasTalent(state, 'stock_sense') ? 0.04 : 0),
+        0.76, 0.88
+      );
       const accurate = Math.random() < acc;
       const guessed = accurate ? item.isTrue : !item.isTrue;
+      const confPct = roundInt(acc * 100);
+      item.guessedTruth = guessed;
+      item.confidence = confPct;
+      if (guessed) {
+        item.verifyNote = item.dir === 'bull'
+          ? `📋 机构研报（花费${fmtMoneyShort(fee)} · 置信约${confPct}%）：产业链交叉调研倾向认为利好较可信，但须防「利好见光死」或机构误判！`
+          : `📋 机构研报（花费${fmtMoneyShort(fee)} · 置信约${confPct}%）：多方访谈显示利空压力大概率存在，但也不排除「利空出尽」反弹。`;
+      } else {
+        item.verifyNote = item.dir === 'bull'
+          ? `📋 机构研报（花费${fmtMoneyShort(fee)} · 置信约${confPct}%）：核查发现多处数据存疑，疑似小作文诱多；但短线情绪失控时仍可能冲高。`
+          : `📋 机构研报（花费${fmtMoneyShort(fee)} · 置信约${confPct}%）：未发现实质经营恶化，疑似假利空洗盘；但恐慌踩踏期切忌盲目梭哈接飞刀。`;
+      }
+      showToast(`📋 已支付 ${fmtMoney(fee)} 获取机构研报（仅供参考，仍存误判与市场博弈风险）`, 'primary');
+    } else {
+      if (item.status !== 'unverified') return showToast('已完成自行研判，可花钱请买方机构深度尽调（也非100%准）', 'primary');
+      const acc = clamp(0.52 + (state.stats.intellect + state.stats.eq) * 0.0012 + (hasTalent(state, 'stock_sense') ? 0.07 : 0), 0.52, 0.76);
+      const accurate = Math.random() < acc;
+      const guessed = accurate ? item.isTrue : !item.isTrue;
+      const confPct = roundInt(acc * 100);
       item.status = 'checked_free';
       item.guessedTruth = guessed;
-      item.verifyNote = `🧠 个人研判（约${Math.round(acc * 100)}%把握）：倾向判断为「${guessed ? '消息属实' : '疑似假小作文/反转陷阱'}」`;
-      showToast(`🧠 个人研判完成（把握度 ${Math.round(acc * 100)}%）`, 'primary');
+      item.confidence = confPct;
+      item.verifyNote = guessed
+        ? `🧠 自行研判（把握约${confPct}%）：翻看财报与筹码感觉多半靠谱，但单凭个人经验看走眼很常见。`
+        : `🧠 自行研判（把握约${confPct}%）：越看越像主力写小作文画大饼，但万一是真利好/真雷也可能踏空。`;
+      showToast(`🧠 自行研判完成（估约 ${confPct}% 把握，股市有风险）`, 'primary');
     }
     autoSave(state); render();
   }
@@ -3933,7 +3989,7 @@
       const pulseLeft = Math.max(0, 5 - (s.finance.dailyPulseUsed || 0));
       const intelStockIds = new Set(s.finance.marketIntel.filter(i => i.targetType === 'stock').map(i => i.targetId));
       const intelFundIds = new Set(s.finance.marketIntel.filter(i => i.targetType === 'fund').map(i => i.targetId));
-      const proFee = s.age < 16 ? 1000 : 3000;
+      const proFee = getProVerifyFee(s);
 
       const sFilter = s.stockFilter || 'all';
       const filteredStocks = s.finance.stocks.filter(st => {
@@ -3993,8 +4049,8 @@
           <div class="card p-4 space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 class="text-base font-bold" style="margin:0;">📡 今日财经快讯 · 真伪核查情报局</h3>
-                <div class="text-xs muted mt-1">真消息次日兑现暴涨/暴跌；<strong>假小作文/诱多洗盘次日将直接反向打脸！</strong>先核查再买卖胜率暴增</div>
+                <h3 class="text-base font-bold" style="margin:0;">📡 今日财经快讯 · 真伪博弈情报局</h3>
+                <div class="text-xs muted mt-1">市场充满不确定性：真消息也可能<strong>见光死 / 提前消化</strong>，假小作文也可能遇到<strong>游资将错就错</strong>；高价请机构尽调同样有误判风险，切忌盲目梭哈！</div>
               </div>
               <span class="badge badge-warning">第 ${s.finance.marketDay} 交易日实时情报</span>
             </div>
@@ -4003,7 +4059,7 @@
               ${s.finance.marketIntel.map(item => {
                 const isBull = item.dir === 'bull';
                 const cardCls = item.status === 'verified_pro'
-                  ? (item.isTrue ? 'intel-true' : 'intel-fake')
+                  ? (item.guessedTruth ? 'intel-true' : 'intel-fake')
                   : (isBull ? 'intel-bull' : 'intel-bear');
                 const asset = item.targetType === 'fund'
                   ? s.finance.funds.find(f => f.id === item.targetId)
@@ -4026,11 +4082,11 @@
                     ` : ''}
                     <div class="flex flex-wrap items-center gap-1 mt-1">
                       ${item.status === 'unverified' ? `
-                        <button onclick="window.LIFE.verifyIntel('${item.id}','free')" class="btn btn-ghost btn-sm">🧠 免费研判</button>
+                        <button onclick="window.LIFE.verifyIntel('${item.id}','free')" class="btn btn-ghost btn-sm">🧠 自行研判 (免费)</button>
                       ` : ''}
                       ${item.status !== 'verified_pro' ? `
-                        <button onclick="window.LIFE.verifyIntel('${item.id}','pro')" class="btn btn-primary btn-sm">🔍 机构核查 (${fmtMoneyShort(proFee)}·100%准)</button>
-                      ` : `<span class="badge badge-success">✓ 尽调已核实</span>`}
+                        <button onclick="window.LIFE.verifyIntel('${item.id}','pro')" class="btn btn-primary btn-sm">🔍 付费机构尽调 (${fmtMoneyShort(proFee)} · 仍存误判)</button>
+                      ` : `<span class="badge badge-primary">📋 已购机构研报 (置信~${item.confidence || 82}%)</span>`}
                       <button onclick="window.LIFE.openAssetModal('${item.targetType}','${item.targetId}')" class="btn btn-ghost btn-sm">🎯 去交易/看走势</button>
                     </div>
                   </div>
@@ -4040,15 +4096,19 @@
 
             ${s.finance.intelHistory.length ? `
               <div class="divider-t space-y-1 text-xs">
-                <div class="font-semibold muted">📋 上期情报真伪验证复盘（看看哪些是真利好、哪些是假小作文反转）：</div>
+                <div class="font-semibold muted">📋 上期情报真实走势复盘（兑现 / 见光死 / 证伪反转 / 游资乱炒）：</div>
                 <div class="grid grid-auto-2 gap-2">
                   ${s.finance.intelHistory.slice(0, 4).map(h => {
                     const up = h.actualPct >= 0;
+                    const tagTxt = h.outcomeTag || (h.isTrue ? '✅ 消息属实' : '🚫 假消息反转');
                     return `
                       <div class="subtle-box px-3 py-2 flex items-center justify-between gap-2">
                         <div class="min-w-0">
-                          <span class="badge ${h.isTrue ? 'badge-warning' : 'badge-primary'}" style="padding:0 6px;font-size:11px;">${h.isTrue ? '✅ 真消息' : '🚫 假消息反转'}</span>
-                          <strong style="margin-left:4px;">${escapeHtml(h.targetName)}</strong>
+                          <div class="flex flex-wrap items-center gap-1">
+                            <span class="badge ${h.isTrue ? 'badge-warning' : 'badge-primary'}" style="padding:0 6px;font-size:11px;">${escapeHtml(tagTxt)}</span>
+                            ${h.proMiss ? `<span class="badge badge-error" style="padding:0 6px;font-size:11px;">💥 机构看走眼</span>` : ''}
+                            <strong>${escapeHtml(h.targetName)}</strong>
+                          </div>
                           <span class="muted truncate" style="display:block;margin-top:2px;">D${h.day} · ${escapeHtml(h.headline)}</span>
                         </div>
                         <span class="${up ? 'pill-up' : 'pill-down'} tabular shrink-0">${up ? '+' : ''}${(h.actualPct * 100).toFixed(1)}%</span>
@@ -4851,7 +4911,7 @@
     const pnlPct = item.shares > 0 && item.avgCost > 0 ? ((price - item.avgCost) / item.avgCost * 100) : 0;
     const locked = isStock && state.age < 12;
     const relIntel = (state.finance.marketIntel || []).filter(i => i.targetType === type && i.targetId === id);
-    const proFee = state.age < 16 ? 1000 : 3000;
+    const proFee = getProVerifyFee(state);
     const tradeFn = isStock ? 'tradeStock' : 'tradeFund';
 
     root.innerHTML = `
@@ -4905,7 +4965,7 @@
           ${relIntel.length ? `
             <div class="space-y-2 text-xs">
               ${relIntel.map(inf => `
-                <div class="intel-card ${inf.status === 'verified_pro' ? (inf.isTrue ? 'intel-true' : 'intel-fake') : (inf.dir === 'bull' ? 'intel-bull' : 'intel-bear')}">
+                <div class="intel-card ${inf.status === 'verified_pro' ? (inf.guessedTruth ? 'intel-true' : 'intel-fake') : (inf.dir === 'bull' ? 'intel-bull' : 'intel-bear')}">
                   <div class="flex flex-wrap items-center gap-1">
                     <span class="${inf.dir === 'bull' ? 'pill-up' : 'pill-down'}">${inf.dir === 'bull' ? '🔥 今日利好传闻' : '❄️ 今日利空预警'}</span>
                     <span class="badge badge-muted">${escapeHtml(inf.source)}</span>
@@ -4914,8 +4974,8 @@
                   <div class="muted">${escapeHtml(inf.detail)}</div>
                   ${inf.verifyNote ? `<div class="subtle-box px-3 py-2 font-semibold" style="background:var(--card);">${escapeHtml(inf.verifyNote)}</div>` : ''}
                   <div class="flex flex-wrap gap-1">
-                    ${inf.status === 'unverified' ? `<button onclick="window.LIFE.verifyIntel('${inf.id}','free'); window.LIFE.openAssetModal('${type}','${id}')" class="btn btn-ghost btn-sm">🧠 免费研判</button>` : ''}
-                    ${inf.status !== 'verified_pro' ? `<button onclick="window.LIFE.verifyIntel('${inf.id}','pro'); window.LIFE.openAssetModal('${type}','${id}')" class="btn btn-primary btn-sm">🔍 机构核查 (${fmtMoneyShort(proFee)}·100%准)</button>` : '<span class="badge badge-success">✓ 已100%核实</span>'}
+                    ${inf.status === 'unverified' ? `<button onclick="window.LIFE.verifyIntel('${inf.id}','free'); window.LIFE.openAssetModal('${type}','${id}')" class="btn btn-ghost btn-sm">🧠 自行研判 (免费)</button>` : ''}
+                    ${inf.status !== 'verified_pro' ? `<button onclick="window.LIFE.verifyIntel('${inf.id}','pro'); window.LIFE.openAssetModal('${type}','${id}')" class="btn btn-primary btn-sm">🔍 付费机构尽调 (${fmtMoneyShort(proFee)} · 仍存误判)</button>` : `<span class="badge badge-primary">📋 已购机构研报 (置信~${inf.confidence || 82}%)</span>`}
                   </div>
                 </div>
               `).join('')}
