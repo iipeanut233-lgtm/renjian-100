@@ -737,14 +737,26 @@ table.data-table td { padding: 9px 10px 9px 0; border-bottom: 1px solid var(--bo
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
 }
+.top-stage-strip {
+  padding-top: 2px;
+}
 @media (max-width: 720px) {
-  .fixed-stage-grid { grid-template-columns: 1fr; }
+  .fixed-stage-grid { grid-template-columns: 1fr; gap: 8px; }
 }
 .stage-box {
-  min-height: 132px;
+  min-height: 92px;
+  max-height: 176px;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   justify-content: flex-start;
+  border-radius: 11px;
+}
+.stage-item {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 8px;
 }
 
 .year-modal {
