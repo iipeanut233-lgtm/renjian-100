@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = 'v3.2.0';
+  const APP_VERSION = 'v3.3.0';
   const AUTO_SAVE_KEY = 'renjian100_autosave_v2';
   const SLOTS_KEY = 'renjian100_slots_v2';
   const HOF_KEY = 'renjian100_hof_v2';
@@ -531,7 +531,7 @@
         schoolName: '家中成长',
         major: null,
         majorId: null,
-        studyEffort: 50,
+        studyEffort: randInt(38, 50),
         gaokaoScore: null,
         gaokaoScoreAge: null,
         hasDegree: false,
@@ -724,21 +724,50 @@
     }
   }
 
+  function getStatGrowthFactor(k, cur) {
+    if (k === 'health') {
+      if (cur < 65) return 1.0;
+      if (cur < 80) return 0.70;
+      if (cur < 90) return 0.45;
+      return 0.25;
+    }
+    if (cur < 40) return 0.55;
+    if (cur < 55) return 0.38;
+    if (cur < 68) return 0.24;
+    if (cur < 78) return 0.15;
+    if (cur < 88) return 0.09;
+    return 0.05;
+  }
+
   function applyStatDelta(s, changes) {
     const parts = [];
+    let hadPositiveCap = false;
     const labels = { health: '健康', intellect: '智力', eq: '情商', charm: '魅力', mood: '心态' };
     for (const [k, v] of Object.entries(changes || {})) {
       if (!v) continue;
       let delta = v;
       if (k === 'intellect' && delta > 0) {
         const mult = s.talents.reduce((m, t) => m * (t.effects.studyMult || 1), 1);
-        delta = Math.round(delta * mult);
+        delta = delta * mult;
+      }
+      if (delta > 0 && k !== 'mood') {
+        const raw = delta * getStatGrowthFactor(k, s.stats[k]);
+        const base = Math.floor(raw);
+        delta = base + (Math.random() < (raw - base) ? 1 : 0);
+        if (delta === 0) {
+          hadPositiveCap = true;
+          continue;
+        }
+      } else {
+        delta = Math.round(delta);
       }
       if (k === 'mood' && delta < 0 && hasTalent(s, 'zen_mind')) delta = Math.round(delta * 0.7);
       if (k === 'health' && delta < 0 && hasTalent(s, 'iron_body')) delta = Math.round(delta * 0.72);
+      if (!delta) continue;
       s.stats[k] = clamp(roundInt(s.stats[k] + delta), 0, 100);
       parts.push(`${labels[k]}${delta > 0 ? '+' : ''}${delta}`);
     }
+    if (!parts.length && hadPositiveCap) return '属性已处高位·稳步沉淀';
     return parts.join(' · ');
   }
 
@@ -2014,7 +2043,7 @@
 
     // 3) 12岁Q3 小升初
     if (s.age === 12 && s.quarter === 3 && s.education.level !== '初中') {
-      const canKey = s.stats.intellect >= 62 || ['scholar', 'tycoon'].includes(s.origin.key);
+      const canKey = s.stats.intellect >= 56 || ['scholar', 'tycoon'].includes(s.origin.key);
       return {
         isMilestone: true, badge: '人生节点 · 小升初', title: '12岁迈入初中，青春期序幕拉开',
         desc: `告别小学生身份！凭借当前智力(${s.stats.intellect})与平时积累，你迎来了初中择校。`,
@@ -2022,7 +2051,7 @@
           {
             title: canKey ? '考入市重点实验中学' : '冲刺民办名校实验班', tag: canKey ? '学霸录取' : '需要实力',
             desc: '超高重高率、全员冲刺，三年后直指省重点高中！', preview: '智力+7 · 心态-3 · 中考优势↑',
-            disabled: !canKey && s.stats.intellect < 55, disabledTip: '智力需≥55',
+            disabled: !canKey && s.stats.intellect < 48, disabledTip: '智力需≥48',
             run: (st) => {
               st.stage = 'middle'; st.education.level = '初中'; st.education.schoolTier = 'key'; st.education.schoolName = `${st.city.name}外国语实验中学`;
               st.education.studyEffort += 12;
@@ -2052,7 +2081,7 @@
     // 4) 15岁Q2 中考放榜
     if (s.age === 15 && s.quarter === 2 && s.education.degreeRank < 1) {
       const examScore = Math.round(s.stats.intellect * 0.72 + (s.education.schoolTier === 'key' ? 12 : 4) + s.city.eduBonus * 0.5 + randInt(-6, 9));
-      const tier = examScore >= 68 ? 'key_high' : (examScore >= 50 ? 'normal_high' : 'vocational');
+      const tier = examScore >= 64 ? 'key_high' : (examScore >= 47 ? 'normal_high' : 'vocational');
       return {
         isMilestone: true, badge: '重大节点 · 中考放榜',
         title: `中考出分！结果：${tier === 'key_high' ? '稳进省重点高中！' : (tier === 'normal_high' ? '达到普通高中线' : '遭遇普职分流')}`,
@@ -2127,7 +2156,7 @@
       }
 
       if (s.education.gaokaoScore === null || s.education.gaokaoScoreAge !== s.age) {
-        const baseScore = 300 + s.stats.intellect * 3.75 + (s.education.schoolTier === 'key' ? 42 : 12) + s.city.eduBonus * 1.4 + (s.education.studyEffort - 50) * 0.45 + (s.flags.repeatedGaokao ? 32 : 0) + randInt(-24, 28);
+        const baseScore = 268 + s.stats.intellect * 4.05 + (s.education.schoolTier === 'key' ? 36 : 8) + s.city.eduBonus * 1.2 + (s.education.studyEffort - 50) * 0.65 + (s.flags.repeatedGaokao ? 32 : 0) + randInt(-32, 32);
         s.education.gaokaoScore = clamp(Math.round(baseScore), 240, 732);
         s.education.gaokaoScoreAge = s.age;
       }
