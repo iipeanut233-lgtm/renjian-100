@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = 'v3.0.0';
+  const APP_VERSION = 'v3.1.0';
   const AUTO_SAVE_KEY = 'renjian100_autosave_v2';
   const SLOTS_KEY = 'renjian100_slots_v2';
   const HOF_KEY = 'renjian100_hof_v2';
@@ -602,7 +602,7 @@
 
     ensureV22State(s);
     s.flags.peakNetWorth = calcNetWorth(s);
-    s.flags.yearAccum = { income: 0, expense: 0, startNW: s.flags.peakNetWorth };
+    s.flags.yearAccum = createYearLedger(s);
     addLog(s, '出生', `降生于${s.city.name}·${s.origin.label}`,
       `公元${s.birthYear}年春，你在${s.city.name}的一声啼哭中来到人间。父亲是${s.origin.fatherJob}，母亲是${s.origin.motherJob}，家庭年入约${fmtMoney(s.origin.annualIncome)}。天生拥有「${s.talents.map(t => t.name).join('」「')}」，收下第一份压岁钱 ${fmtMoney(s.finance.cash)}！`);
     recordYearSnapshot(s);
@@ -959,34 +959,44 @@
       if (b.fitScore < naturalFit) fitDrift = 2;
       else if (b.fitScore > naturalFit + 8) fitDrift = -1;
     } else {
-      wDrift = rand(-0.22, 0.30);
+      let targetMult = 1.02;
+      wDrift = rand(-0.35, 0.35);
       fitDrift = -1;
       const tr = s.career.hasJob && !s.career.isRetired ? s.career.trackId : null;
       if (tr === 'tech' || tr === 'pro') {
         // 久坐高压过劳肥 + 熬夜消耗颜值
-        wDrift += b.fitScore >= 68 ? rand(-0.1, 0.3) : rand(0.35, 0.95);
+        targetMult += b.fitScore >= 68 ? 0.04 : 0.22;
+        wDrift += b.fitScore >= 68 ? rand(-0.1, 0.2) : rand(0.15, 0.55);
         fitDrift -= 2;
         if (b.fitScore < 55 && Math.random() < 0.4) b.looks = clamp(b.looks - 1, 18, 99);
       } else if (tr === 'gov') {
-        wDrift += s.age >= 28 ? rand(0.25, 0.80) : rand(0.05, 0.35);
+        targetMult += s.age >= 28 ? 0.18 : 0.06;
+        wDrift += s.age >= 28 ? rand(0.10, 0.40) : rand(0.0, 0.20);
         fitDrift -= 1;
       } else if (tr === 'athlete') {
-        wDrift += b.weight > ideal ? -0.9 : 0.25;
+        targetMult = 0.98;
+        wDrift += b.weight > ideal ? -0.8 : 0.2;
         fitDrift += 4;
       } else if (tr === 'media') {
-        wDrift += b.weight > ideal + 2 ? -0.6 : rand(-0.2, 0.2);
+        targetMult = 0.95;
+        wDrift += b.weight > ideal + 2 ? -0.55 : rand(-0.2, 0.15);
         b.styleBonus = clamp((b.styleBonus || 0) + 1, 0, 30);
       } else if (s.finance.ventures.length > 0) {
-        wDrift += rand(0.2, 0.75);
+        targetMult += 0.16;
+        wDrift += rand(0.10, 0.45);
         fitDrift -= 1;
       } else if (s.career.isRetired) {
-        wDrift += b.fitScore >= 60 ? rand(-0.25, 0.2) : rand(0.1, 0.5);
+        // 退休早段微福，70岁后新陈代谢与肌肉量自然回落，不会无限发胖
+        targetMult = s.age >= 72 ? 0.98 : (b.fitScore >= 60 ? 1.02 : 1.12);
+        wDrift += s.age >= 72 ? rand(-0.45, 0.15) : (b.fitScore >= 60 ? rand(-0.2, 0.2) : rand(0.0, 0.25));
       }
-      // 30~58岁新陈代谢变慢，不健身容易自然发福（同时有温和生理上限回拉）
-      if (s.age >= 30 && s.age <= 58 && b.fitScore < 58) wDrift += 0.28;
-      if (b.fitScore >= 70 && b.weight > ideal + 1) wDrift -= 0.7;
-      if (b.weight > ideal * 1.38) wDrift -= 0.35;
-      if (s.stats.mood < 25) wDrift += Math.random() < 0.5 ? 0.65 : -0.75;
+      // 30~58岁久坐缺乏锻炼更容易自然发福，保持体能 >= 68 则稳定在理想体重附近
+      if (s.age >= 30 && s.age <= 58 && b.fitScore < 58) targetMult += 0.12;
+      if (b.fitScore >= 70) targetMult = Math.min(targetMult, 1.02);
+      // 生理代谢稳态回拉：避免盲点百年后体重无限制飙升至上限
+      const setPoint = ideal * targetMult;
+      wDrift += (setPoint - b.weight) * 0.085;
+      if (s.stats.mood < 25) wDrift += Math.random() < 0.5 ? 0.55 : -0.65;
     }
 
     const minW = s.age < 16 ? Math.max(3, ideal * 0.78) : 38;
@@ -1161,7 +1171,163 @@
     if (!s.fundFilter) s.fundFilter = 'all';
     if (!s.entityFilter) s.entityFilter = 'all';
     if (!s.startupFilter) s.startupFilter = 'all';
+    if (!s.flags.lastDelta) s.flags.lastDelta = null;
     return s;
+  }
+
+  // =========================================================================
+  // 5.2 v3.1 阶段变化快照与年度收支/成长全维度账本
+  // =========================================================================
+  function captureMetricsSnapshot(s) {
+    if (!s) return null;
+    ensureV22State(s);
+    return {
+      age: s.age,
+      quarter: s.quarter,
+      cash: s.finance.cash,
+      netWorth: calcNetWorth(s),
+      debt: getTotalDebt(s),
+      health: s.stats.health,
+      intellect: s.stats.intellect,
+      eq: s.stats.eq,
+      charm: s.stats.charm,
+      mood: s.stats.mood,
+      height: s.body.height,
+      weight: s.body.weight,
+      looks: s.body.looks,
+      fitScore: s.body.fitScore,
+      realizedInvest: s.finance.realizedInvestProfit || 0,
+      lotterySpent: s.lottery ? (s.lottery.totalSpent || 0) : 0,
+      lotteryWon: s.lottery ? (s.lottery.totalWon || 0) : 0
+    };
+  }
+
+  function diffMetrics(before, after, label = '') {
+    if (!before || !after) return null;
+    return {
+      label,
+      cash: roundInt(after.cash - before.cash),
+      netWorth: roundInt(after.netWorth - before.netWorth),
+      debt: roundInt(after.debt - before.debt),
+      health: roundInt(after.health - before.health),
+      intellect: roundInt(after.intellect - before.intellect),
+      eq: roundInt(after.eq - before.eq),
+      charm: roundInt(after.charm - before.charm),
+      mood: roundInt(after.mood - before.mood),
+      height: +((after.height - before.height).toFixed(1)),
+      weight: +((after.weight - before.weight).toFixed(1)),
+      looks: roundInt(after.looks - before.looks),
+      fitScore: roundInt(after.fitScore - before.fitScore)
+    };
+  }
+
+  function createYearLedger(s) {
+    const snap = captureMetricsSnapshot(s);
+    return {
+      age: s.age,
+      year: s.birthYear + s.age,
+      startNW: snap.netWorth,
+      startSnap: snap,
+      income: 0,
+      expense: 0,
+      livingExpense: 0,
+      loanPay: 0,
+      fundFloat: 0,
+      stockFloat: 0,
+      projectFloat: 0,
+      assetFloat: 0,
+      choiceCashIn: 0,
+      choiceCashOut: 0,
+      startLogId: (s.logs && s.logs[0]) ? s.logs[0].id : null,
+      choiceNotes: []
+    };
+  }
+
+  function ensureYearLedger(s) {
+    if (!s.flags) s.flags = {};
+    if (!s.flags.yearAccum || !s.flags.yearAccum.startSnap) {
+      s.flags.yearAccum = createYearLedger(s);
+    }
+    return s.flags.yearAccum;
+  }
+
+  function recordInstantDelta(s, beforeSnap, label) {
+    if (!s || !beforeSnap) return;
+    const afterSnap = captureMetricsSnapshot(s);
+    s.flags.lastDelta = diffMetrics(beforeSnap, afterSnap, label);
+  }
+
+  function buildAnnualReport(s, ledger, prevAge, afterSnap) {
+    const startSnap = ledger.startSnap || captureMetricsSnapshot(s);
+    const delta = diffMetrics(startSnap, afterSnap, `第 ${prevAge} 岁整年变化`);
+    const realizedDiff = roundInt((afterSnap.realizedInvest || 0) - (startSnap.realizedInvest || 0));
+    const lotteryNet = roundInt(((afterSnap.lotteryWon || 0) - (startSnap.lotteryWon || 0)) - ((afterSnap.lotterySpent || 0) - (startSnap.lotterySpent || 0)));
+
+    // 收集这一年新产生的全部日志（从 logs[0] 到 startLogId 之前）
+    const yearLogs = [];
+    for (const lg of (s.logs || [])) {
+      if (ledger.startLogId && lg.id === ledger.startLogId) break;
+      yearLogs.push(lg);
+      if (yearLogs.length >= 60) break;
+    }
+    const majorYearLogs = yearLogs.filter(isMajorLog);
+    const highlights = [];
+    const seenTitle = new Set();
+    for (const lg of majorYearLogs) {
+      if (!seenTitle.has(lg.title) && highlights.length < 6) {
+        seenTitle.add(lg.title);
+        highlights.push({ tag: lg.tag, title: lg.title, text: lg.text, deltas: lg.deltas || '', quarter: lg.quarter, isMajor: true });
+      }
+    }
+    for (const note of (ledger.choiceNotes || [])) {
+      if (highlights.length >= 5) break;
+      if (!seenTitle.has(note.title)) {
+        seenTitle.add(note.title);
+        highlights.push({ tag: note.tag || `Q${note.quarter}`, title: note.title, text: note.text, deltas: note.deltas || '', quarter: note.quarter, isMajor: false });
+      }
+    }
+
+    const totalIncome = roundInt((ledger.income || 0) + (ledger.choiceCashIn || 0));
+    const totalLiving = roundInt((ledger.livingExpense || 0) + (ledger.choiceCashOut || 0));
+
+    return {
+      age: prevAge,
+      nextAge: s.age,
+      year: s.birthYear + prevAge,
+      income: totalIncome,
+      expense: roundInt(totalLiving + (ledger.loanPay || 0)),
+      livingExpense: totalLiving,
+      loanPay: roundInt(ledger.loanPay || 0),
+      realizedInvest: realizedDiff,
+      fundFloat: roundInt(ledger.fundFloat || 0),
+      stockFloat: roundInt(ledger.stockFloat || 0),
+      projectFloat: roundInt(ledger.projectFloat || 0),
+      assetFloat: roundInt(ledger.assetFloat || 0),
+      lotteryNet,
+      nwDiff: delta.netWorth,
+      endCash: afterSnap.cash,
+      netWorth: afterSnap.netWorth,
+      delta,
+      startHeight: startSnap.height,
+      endHeight: afterSnap.height,
+      startWeight: startSnap.weight,
+      endWeight: afterSnap.weight,
+      bodyShape: getBodyShape(s).label,
+      highlights,
+      partnerSummary: s.romance.partner ? {
+        name: s.romance.partner.name, age: s.romance.partner.age,
+        affection: s.romance.partner.affection, status: s.romance.status
+      } : null,
+      childrenSummary: (s.children || []).map(c => ({
+        name: c.name, age: c.age, intellect: c.intellect, happiness: c.happiness,
+        eduLevel: c.eduLevel, careerTitle: c.careerTitle
+      })),
+      parentsSummary: {
+        fatherAlive: s.parents.fatherAlive, fatherAge: s.parents.fatherAge,
+        motherAlive: s.parents.motherAlive, motherAge: s.parents.motherAge,
+        relation: s.parents.relation
+      }
+    };
   }
 
   function getProVerifyFee(s) {
@@ -1373,8 +1539,11 @@
     }
 
     // 4) 基金与股票波动 + 情报兑现 + 股息
+    const fundBefore = getFundValue(s), stockBefore = getStockValue(s);
     const mktRes = stepMarketSession(s, false);
     const investDelta = mktRes.investDelta;
+    const fundFloat = roundInt(getFundValue(s) - fundBefore);
+    const stockFloat = roundInt(getStockValue(s) - stockBefore);
     const divTotal = mktRes.divTotal;
     if (divTotal > 0) {
       income += divTotal;
@@ -1382,6 +1551,7 @@
     }
 
     // 5) 实体产业（支持经营策略：薄利走量 / 稳健口碑 / 高端提价）
+    const projBefore = getEntityValue(s) + getVentureValue(s);
     let entityNet = 0;
     for (const ent of s.finance.entities) {
       ent.quartersOwned += 1;
@@ -1427,12 +1597,14 @@
       if (v.stage === 1 && v.quartersActive >= 8 && v.valuation > v.initCost * 3.2) v.stage = 2;
       if (v.stage === 2 && v.valuation > v.initCost * 12) v.stage = 3;
     }
+    const projectFloat = roundInt((getEntityValue(s) + getVentureValue(s)) - projBefore);
     if (ventureNet !== 0) {
       if (ventureNet > 0) income += ventureNet; else expense += Math.abs(ventureNet);
       detail.push(`创业 ${ventureNet >= 0 ? '+' : ''}${fmtMoneyShort(ventureNet)}`);
     }
 
     // 7) 房车估值、租金与保养
+    const assetBefore = getHouseValue(s) + getCarValue(s);
     const houseDrift = cyc.houseBias + rand(-0.012, 0.014);
     s.finance.housePriceIndex = clamp(+(s.finance.housePriceIndex * (1 + houseDrift)).toFixed(4), 0.58, 3.6);
     let rentIncome = 0;
@@ -1447,6 +1619,7 @@
       c.currentValue = Math.max(roundInt(c.purchasePrice * 0.12), roundInt(c.currentValue * 0.968));
       carUpkeep += c.quarterlyUpkeep;
     }
+    const assetFloat = roundInt((getHouseValue(s) + getCarValue(s)) - assetBefore);
     if (carUpkeep > 0) { expense += carUpkeep; detail.push(`养车 -${fmtMoneyShort(carUpkeep)}`); }
 
     // 8) 贷款还款
@@ -1468,6 +1641,7 @@
     if (loanPay > 0) { expense += loanPay; detail.push(`还贷 -${fmtMoneyShort(loanPay)}`); }
 
     // 9) 生活开销
+    let livingCost = 0;
     if (s.age >= 18) {
       const hasPrimaryHouse = s.assets.houses.some(h => !h.isRented);
       const baseLiving = (s.stage === 'university' || s.stage === 'grad' || s.stage === 'phd')
@@ -1477,9 +1651,9 @@
       if (s.romance.status === 'married' && s.romance.partner) {
         mult *= s.romance.partner.personalityKey === 'frugal' ? 1.15 : 1.32;
       }
-      const living = roundInt(baseLiving * mult);
-      expense += living;
-      detail.push(`生活${hasPrimaryHouse ? '' : '房租'} -${fmtMoneyShort(living)}`);
+      livingCost = roundInt(baseLiving * mult);
+      expense += livingCost;
+      detail.push(`生活${hasPrimaryHouse ? '' : '房租'} -${fmtMoneyShort(livingCost)}`);
     }
 
     // 10) 子女养育与养老反哺
@@ -1508,7 +1682,14 @@
 
     // 汇总现金流
     s.finance.cash = roundInt(s.finance.cash + income - expense);
-    s.finance.lastQuarterCashflow = { income, expense, investDelta: roundInt(investDelta), detail };
+    s.finance.lastQuarterCashflow = {
+      income, expense,
+      livingExpense: roundInt(carUpkeep + livingCost + childCost + (entityNet < 0 ? Math.abs(entityNet) : 0) + (ventureNet < 0 ? Math.abs(ventureNet) : 0)),
+      loanPay,
+      investDelta: roundInt(investDelta),
+      fundFloat, stockFloat, projectFloat, assetFloat,
+      detail
+    };
 
     // 现金穿仓自动救急
     if (s.finance.cash < 0) {
@@ -3470,24 +3651,48 @@
     const ch = ev.choices[choiceIdx];
     if (ch.disabled) return;
 
-    const prevAge = state.age, prevQ = state.quarter, prevNW = calcNetWorth(state);
+    const ledger = ensureYearLedger(state);
+    const beforeSnap = captureMetricsSnapshot(state);
+    const prevAge = state.age, prevQ = state.quarter, prevNW = beforeSnap.netWorth;
+    const cashBeforeChoice = state.finance.cash;
+
     const res = ch.run(state) || { text: '充实平淡的一季过去了。', deltas: '' };
+    const choiceCashDelta = roundInt(state.finance.cash - cashBeforeChoice);
+    if (choiceCashDelta > 0) ledger.choiceCashIn = (ledger.choiceCashIn || 0) + choiceCashDelta;
+    else if (choiceCashDelta < 0) ledger.choiceCashOut = (ledger.choiceCashOut || 0) + Math.abs(choiceCashDelta);
+
     const logTag = ev.isMilestone ? '里程碑' : (res.tag || ev.logTag || `Q${prevQ}${SEASON_TAG[prevQ]}`);
     addLog(state, logTag, ch.title, res.text, res.deltas);
+    if (!Array.isArray(ledger.choiceNotes)) ledger.choiceNotes = [];
+    ledger.choiceNotes.push({ quarter: prevQ, tag: logTag, title: ch.title, text: res.text, deltas: res.deltas || '' });
 
     settleQuarterFinancesAndLife(state);
+    const cashBeforeInc = state.finance.cash;
     const incident = ev.isMilestone ? null : rollQuarterIncident(state);
+    if (incident) {
+      const incCashDelta = roundInt(state.finance.cash - cashBeforeInc);
+      if (incCashDelta > 0) ledger.choiceCashIn = (ledger.choiceCashIn || 0) + incCashDelta;
+      else if (incCashDelta < 0) ledger.choiceCashOut = (ledger.choiceCashOut || 0) + Math.abs(incCashDelta);
+    }
     advanceEconomy(state);
     checkAchievements(state);
 
-    const nwAfter = calcNetWorth(state);
-    const cf = state.finance.lastQuarterCashflow || { income: 0, expense: 0, investDelta: 0, detail: [] };
-    if (!state.flags.yearAccum) state.flags.yearAccum = { income: 0, expense: 0, startNW: prevNW };
-    state.flags.yearAccum.income += cf.income || 0;
-    state.flags.yearAccum.expense += cf.expense || 0;
+    const cf = state.finance.lastQuarterCashflow || { income: 0, expense: 0, livingExpense: 0, loanPay: 0, investDelta: 0, fundFloat: 0, stockFloat: 0, projectFloat: 0, assetFloat: 0, detail: [] };
+    ledger.income = (ledger.income || 0) + (cf.income || 0);
+    ledger.expense = (ledger.expense || 0) + (cf.expense || 0);
+    ledger.livingExpense = (ledger.livingExpense || 0) + (cf.livingExpense || 0);
+    ledger.loanPay = (ledger.loanPay || 0) + (cf.loanPay || 0);
+    ledger.fundFloat = (ledger.fundFloat || 0) + (cf.fundFloat || 0);
+    ledger.stockFloat = (ledger.stockFloat || 0) + (cf.stockFloat || 0);
+    ledger.projectFloat = (ledger.projectFloat || 0) + (cf.projectFloat || 0);
+    ledger.assetFloat = (ledger.assetFloat || 0) + (cf.assetFloat || 0);
 
+    const afterQSnap = captureMetricsSnapshot(state);
+    const qDelta = diffMetrics(beforeSnap, afterQSnap, `${prevAge}岁Q${prevQ} 变化`);
+    state.flags.lastDelta = qDelta;
     state.flags.lastQuarterFeedback = {
-      age: prevAge, quarter: prevQ, choiceTitle: ch.title, resultText: res.text, deltas: res.deltas, nwDiff: nwAfter - prevNW, cashflow: cf, incident
+      age: prevAge, quarter: prevQ, choiceTitle: ch.title, resultText: res.text, deltas: res.deltas,
+      nwDiff: afterQSnap.netWorth - prevNW, cashflow: cf, incident, delta: qDelta
     };
 
     if (state.stats.health <= 0) {
@@ -3495,6 +3700,7 @@
       return;
     }
 
+    let finishedYear = false;
     if (state.quarter < 4) {
       state.quarter += 1;
     } else {
@@ -3503,24 +3709,27 @@
         finishLife(state, '寿登期颐，百岁圆满！走完了波澜壮阔的世纪人生');
         return;
       }
-      state.flags.lastYearReport = {
-        age: prevAge, year: state.birthYear + prevAge,
-        income: state.flags.yearAccum.income, expense: state.flags.yearAccum.expense,
-        nwDiff: nwAfter - state.flags.yearAccum.startNW, netWorth: nwAfter
-      };
+      finishedYear = true;
       state.quarter = 1;
       advanceAnnualAging(state);
-      state.flags.yearAccum = { income: 0, expense: 0, startNW: calcNetWorth(state) };
       checkAchievements(state);
       if (state.stats.health <= 0) {
         finishLife(state, '岁月静逝，安详辞世');
         return;
       }
+      const afterYearSnap = captureMetricsSnapshot(state);
+      state.flags.lastYearReport = buildAnnualReport(state, ledger, prevAge, afterYearSnap);
+      state.flags.lastDelta = state.flags.lastYearReport.delta;
+      state.flags.lastQuarterFeedback.delta = diffMetrics(beforeSnap, afterYearSnap, `${prevAge}岁Q4→${state.age}岁`);
+      state.flags.yearAccum = createYearLedger(state);
     }
 
     state.currentEvent = buildQuarterEvent(state);
     autoSave(state);
-    if (!silent) render();
+    if (!silent) {
+      render();
+      if (finishedYear && state.flags.lastYearReport) openYearSummaryModal();
+    }
   }
 
   function pickBalancedChoice(s, stepIdx) {
@@ -3551,6 +3760,9 @@
       steps++;
     }
     render();
+    if (state.phase === 'playing' && state.age >= targetAge && state.flags.lastYearReport) {
+      openYearSummaryModal();
+    }
   }
 
   function fastForwardToMilestone() {
@@ -3579,6 +3791,9 @@
       }
     }
     render();
+    if (state.phase === 'playing' && state.quarter === 1 && state.flags.lastYearReport) {
+      openYearSummaryModal();
+    }
   }
 
   function finishLife(s, reason) {
@@ -3648,6 +3863,7 @@
   function tradeFund(fundId, action, pct) {
     const f = state.finance.funds.find(x => x.id === fundId);
     if (!f) return;
+    const beforeSnap = captureMetricsSnapshot(state);
     if (action === 'buy') {
       const budget = roundInt(state.finance.cash * pct);
       if (budget < 500) return showToast('现金不足（最低¥500起投）', 'error');
@@ -3664,51 +3880,141 @@
       state.finance.cash += proceeds; state.finance.realizedInvestProfit += profit;
       showToast(`赎回 ${f.name} 到账 ${fmtMoney(proceeds)}`, profit >= 0 ? 'success' : 'warning');
     }
+    recordInstantDelta(state, beforeSnap, `${action === 'buy' ? '申购' : '赎回'}·${f.name}`);
     checkAchievements(state); autoSave(state); render();
   }
+  function getSourceReliability(source = '') {
+    if (/宏观|监管|财报|公告|统计|海关|交易所|业绩|央行|官方|政策|发改/.test(source)) {
+      return { tier: '公开数据可核', freeMod: 0.03, proMod: 0.05 };
+    }
+    if (/匿名|小道|自媒体|爆料|贴吧|微信|传闻|网传|ST|小作文/.test(source)) {
+      return { tier: '匿名小道黑箱', freeMod: -0.06, proMod: -0.06 };
+    }
+    return { tier: '行业渠道消息', freeMod: -0.02, proMod: 0.0 };
+  }
+
+  function calcIntelAssessProfile(s, item, mode) {
+    const srcRel = getSourceReliability(`${item.source || ''} ${item.headline || ''}`);
+    const reasons = [];
+
+    if (mode === 'pro') {
+      // 现实买方/卖方机构尽调真实准确度：52% ~ 70%（绝非 88%+！匿名黑箱消息机构也抓瞎）
+      let acc = 0.58 + srcRel.proMod;
+      reasons.push(`信源:${srcRel.tier}`);
+      if (s.stats.eq >= 75) { acc += 0.025; reasons.push('高端人脉通道'); }
+      if (hasItem(s, 'mba')) { acc += 0.02; reasons.push('商学院投研圈'); }
+      if (hasTalent(s, 'stock_sense')) { acc += 0.02; reasons.push('盘感复核'); }
+      // 不同分析师与调研样本的随机分歧波动
+      const variance = rand(-0.04, 0.04);
+      acc = clamp(acc + variance, 0.52, 0.70);
+      return { acc, confPct: roundInt(acc * 100), srcTier: srcRel.tier, reasonText: reasons.join(' · ') };
+    }
+
+    // 自行研判：真实依据「年龄阅历 + 金融专业/学历 + 市场实战盘感 + 消息源清晰度」，上限仅 40% ~ 62%！
+    let acc = 0.45 + srcRel.freeMod;
+    if (s.age < 18) {
+      reasons.push('未成年缺乏社会阅历');
+    } else if (s.age < 26) {
+      acc += 0.02; reasons.push('初入社会阅历+2%');
+    } else {
+      acc += 0.04; reasons.push('社会阅历+4%');
+    }
+
+    const isFinMajor = s.education && /金融|经济|经管|商|会计|管理/.test(s.education.major || '');
+    if (isFinMajor || hasItem(s, 'mba')) {
+      acc += 0.04; reasons.push(hasItem(s, 'mba') ? 'MBA投研训练+4%' : '金融专业背景+4%');
+    } else if (s.education && s.education.degreeRank >= 5) {
+      acc += 0.015; reasons.push('大学通识阅读+1.5%');
+    } else {
+      reasons.push('非金融科班');
+    }
+
+    const mDays = (s.finance && s.finance.marketDay) || 1;
+    if (mDays >= 30 || (s.finance && s.finance.realizedInvestProfit >= 50000)) {
+      acc += 0.03; reasons.push('实盘老股民经验+3%');
+    } else if (mDays >= 10) {
+      acc += 0.015; reasons.push('浅层看盘经验+1.5%');
+    } else {
+      reasons.push('新手散户易受情绪干扰');
+    }
+
+    if (hasTalent(s, 'stock_sense')) { acc += 0.03; reasons.push('天生盘感+3%'); }
+    // 智力仅微弱影响逻辑辨别，绝不能让少年靠高智力瞎猜出高命中率
+    acc += clamp((s.stats.intellect - 50) * 0.0004, -0.02, 0.02);
+    reasons.push(`信源:${srcRel.tier}`);
+
+    acc = clamp(acc + rand(-0.025, 0.025), 0.40, 0.62);
+    return { acc, confPct: roundInt(acc * 100), srcTier: srcRel.tier, reasonText: reasons.join(' · ') };
+  }
+
   function verifyIntel(intelId, mode = 'free') {
     ensureV22State(state);
     const item = state.finance.marketIntel.find(x => x.id === intelId);
     if (!item) return;
+
     if (mode === 'pro') {
       if (item.status === 'verified_pro') return showToast('已购买该条消息的机构尽调研报', 'primary');
       const fee = getProVerifyFee(state);
       if (state.finance.cash < fee) return showToast(`付费机构尽调需 ${fmtMoney(fee)}（现金不足）`, 'error');
+      const beforeSnap = captureMetricsSnapshot(state);
+      const ledger = ensureYearLedger(state);
       state.finance.cash -= fee;
+      ledger.choiceCashOut = (ledger.choiceCashOut || 0) + fee;
       item.status = 'verified_pro';
-      // 现实中机构尽调也不是100%准！准确率约 76%~88%，仍有 12%~24% 看走眼/反指翻车风险
-      const acc = clamp(
-        0.76 + state.stats.eq * 0.0008 + (hasItem(state, 'mba') ? 0.04 : 0) + (hasTalent(state, 'stock_sense') ? 0.04 : 0),
-        0.76, 0.88
-      );
-      const accurate = Math.random() < acc;
+      recordInstantDelta(state, beforeSnap, '机构尽调研报');
+
+      const prof = calcIntelAssessProfile(state, item, 'pro');
+      const accurate = Math.random() < prof.acc;
       const guessed = accurate ? item.isTrue : !item.isTrue;
-      const confPct = roundInt(acc * 100);
       item.guessedTruth = guessed;
-      item.confidence = confPct;
+      item.confidence = prof.confPct;
+      item.assessBasis = prof.reasonText;
+
+      const splitNote = prof.confPct <= 58
+        ? '两家受访渠道口径存在明显分歧，机构内部意见不一，仅勉强倾向：'
+        : (prof.confPct <= 64 ? '结合产业链访谈与历史案例交叉比对，倾向判断：' : '多路草根调研与公开数据基本吻合，倾向判断：');
+
       if (guessed) {
-        item.verifyNote = item.dir === 'bull'
-          ? `📋 机构研报（花费${fmtMoneyShort(fee)} · 置信约${confPct}%）：产业链交叉调研倾向认为利好较可信，但须防「利好见光死」或机构误判！`
-          : `📋 机构研报（花费${fmtMoneyShort(fee)} · 置信约${confPct}%）：多方访谈显示利空压力大概率存在，但也不排除「利空出尽」反弹。`;
+        const bullPool = [
+          '该利好具备一定落地基础，但短线资金提前埋伏时常出现「利好见光死」。',
+          '上游排产与渠道反馈偏积极，不过仍须谨防机构看走眼或大盘拖累。',
+          '基本面逻辑暂时成立，但市场是否买账仍存在较高不确定性。'
+        ];
+        const bearPool = [
+          '经访谈该利空压力并非空穴来风，但股价若提前大跌也可能「利空出尽反涨」。',
+          '负面线索获得部分侧面印证，建议控制仓位，同时提防主力借恐慌洗盘。',
+          '风险敞口客观存在，不过机构判断同样有 30%~45% 翻车可能。'
+        ];
+        item.verifyNote = `📋 机构尽调（花${fmtMoneyShort(fee)} · 参考倾向 ${prof.confPct}%｜${prof.reasonText}）：${splitNote}${pick(item.dir === 'bull' ? bullPool : bearPool)}`;
       } else {
-        item.verifyNote = item.dir === 'bull'
-          ? `📋 机构研报（花费${fmtMoneyShort(fee)} · 置信约${confPct}%）：核查发现多处数据存疑，疑似小作文诱多；但短线情绪失控时仍可能冲高。`
-          : `📋 机构研报（花费${fmtMoneyShort(fee)} · 置信约${confPct}%）：未发现实质经营恶化，疑似假利空洗盘；但恐慌踩踏期切忌盲目梭哈接飞刀。`;
+        const fakeBullPool = [
+          '交叉核查发现多处数据前后矛盾，疑似主力写小作文诱多；但游资情绪上头时也可能照炒。',
+          '公司与上下游均未证实该传闻，偏向借题炒作，但短线博弈难测切忌重仓做反。',
+          '调研未找到实质订单支撑，疑似假利好派发筹码，仍需提防资金将错就错。'
+        ];
+        const fakeBearPool = [
+          '未发现核心经营面骤然恶化，疑似恶意传闻砸盘吸筹；但踩踏行情里接飞刀风险极高。',
+          '多方核实更像夸大其词的恐慌小作文，不过市场情绪惯性续跌的情况并不少见。',
+          '传闻缺乏实锤依据，机构偏向认为属于假利空，但仍存 30%~45% 误判风险。'
+        ];
+        item.verifyNote = `📋 机构尽调（花${fmtMoneyShort(fee)} · 参考倾向 ${prof.confPct}%｜${prof.reasonText}）：${splitNote}${pick(item.dir === 'bull' ? fakeBullPool : fakeBearPool)}`;
       }
-      showToast(`📋 已支付 ${fmtMoney(fee)} 获取机构研报（仅供参考，仍存误判与市场博弈风险）`, 'primary');
+      showToast(`📋 已支付 ${fmtMoney(fee)} 获取机构研报（参考倾向 ${prof.confPct}%，仍存不小误判风险）`, 'primary');
     } else {
-      if (item.status !== 'unverified') return showToast('已完成自行研判，可花钱请买方机构深度尽调（也非100%准）', 'primary');
-      const acc = clamp(0.52 + (state.stats.intellect + state.stats.eq) * 0.0012 + (hasTalent(state, 'stock_sense') ? 0.07 : 0), 0.52, 0.76);
-      const accurate = Math.random() < acc;
+      if (item.status !== 'unverified') return showToast('已完成自行研判；若想再看买方调研可付费尽调（同样非高把握）', 'primary');
+      const prof = calcIntelAssessProfile(state, item, 'free');
+      const accurate = Math.random() < prof.acc;
       const guessed = accurate ? item.isTrue : !item.isTrue;
-      const confPct = roundInt(acc * 100);
       item.status = 'checked_free';
       item.guessedTruth = guessed;
-      item.confidence = confPct;
+      item.confidence = prof.confPct;
+      item.assessBasis = prof.reasonText;
+
+      const warn = prof.confPct <= 50 ? '几乎与抛硬币瞎猜无异！' : '个人主观判断失误率极高，切勿轻信！';
       item.verifyNote = guessed
-        ? `🧠 自行研判（把握约${confPct}%）：翻看财报与筹码感觉多半靠谱，但单凭个人经验看走眼很常见。`
-        : `🧠 自行研判（把握约${confPct}%）：越看越像主力写小作文画大饼，但万一是真利好/真雷也可能踏空。`;
-      showToast(`🧠 自行研判完成（估约 ${confPct}% 把握，股市有风险）`, 'primary');
+        ? `🧠 自行研判（参考把握 ${prof.confPct}%｜依据：${prof.reasonText}）：凭个人直觉与公开信息感觉偏真，但${warn}`
+        : `🧠 自行研判（参考把握 ${prof.confPct}%｜依据：${prof.reasonText}）：总觉得像主力小作文忽悠散户，但${warn}`;
+      showToast(`🧠 自行研判完成（参考把握仅 ${prof.confPct}%，股市难测）`, 'primary');
     }
     autoSave(state); render();
   }
@@ -3719,8 +4025,14 @@
     if (state.finance.dailyPulseUsed >= 5) {
       return showToast('本季度 5 个波段交易日已用完，请回「本季」推进下季度刷新！', 'warning');
     }
+    const ledger = ensureYearLedger(state);
+    const beforeSnap = captureMetricsSnapshot(state);
+    const fBefore = getFundValue(state), sBefore = getStockValue(state);
     state.finance.dailyPulseUsed += 1;
     const res = stepMarketSession(state, true);
+    ledger.fundFloat = (ledger.fundFloat || 0) + roundInt(getFundValue(state) - fBefore);
+    ledger.stockFloat = (ledger.stockFloat || 0) + roundInt(getStockValue(state) - sBefore);
+    recordInstantDelta(state, beforeSnap, `第${state.finance.marketDay}交易日盘面`);
     checkAchievements(state);
     autoSave(state);
     const dirTxt = res.idxRet >= 0 ? `涨 +${(res.idxRet * 100).toFixed(2)}%` : `跌 ${(res.idxRet * 100).toFixed(2)}%`;
@@ -3732,6 +4044,7 @@
     if (state.age < 12) return showToast('需满12岁才可开启监护人/个人证券账户', 'warning');
     const st = state.finance.stocks.find(x => x.id === stockId);
     if (!st) return;
+    const beforeSnap = captureMetricsSnapshot(state);
     if (action === 'buy') {
       const budget = pct >= 0.99 ? state.finance.cash : roundInt(state.finance.cash * pct);
       const buyShares = Math.floor(budget / st.price);
@@ -3748,6 +4061,7 @@
       st.shares -= sellShares; state.finance.cash += proceeds; state.finance.realizedInvestProfit += profit;
       showToast(`卖出 ${st.name} ${sellShares}股 落袋 ${fmtMoney(proceeds)}`, profit >= 0 ? 'success' : 'warning');
     }
+    recordInstantDelta(state, beforeSnap, `${action === 'buy' ? '买入' : '卖出'}·${st.name}`);
     checkAchievements(state); autoSave(state); render();
   }
   function buyEntity(templateId) {
@@ -3849,6 +4163,7 @@
     const price = getHousePrice(state, tpl);
     const downPay = useMortgage ? roundInt(price * 0.3) : price;
     if (state.finance.cash < downPay) return showToast(`${useMortgage ? '首付' : '全款'}需 ${fmtMoney(downPay)}`, 'error');
+    const beforeSnap = captureMetricsSnapshot(state);
     state.finance.cash -= downPay;
     const houseId = uid(); let loanId = null;
     if (useMortgage) {
@@ -3861,6 +4176,7 @@
     state.assets.houses.push({ id: houseId, templateId: tpl.id, name: tpl.name, purchasePrice: price, currentValue: price, rentRate: tpl.rentRate, schoolBonus: tpl.schoolBonus, moodBonus: tpl.moodBonus, charmBonus: tpl.charmBonus, isRented: hasPrimary, mortgageLoanId: loanId });
     state.stats.mood = clamp(state.stats.mood + tpl.moodBonus, 0, 100);
     state.stats.charm = clamp(state.stats.charm + Math.round(tpl.charmBonus * 0.4), 0, 100);
+    recordInstantDelta(state, beforeSnap, `购入·${tpl.name}`);
     addLog(state, '置业买房', `购入「${tpl.name}」（${fmtMoney(price)}）`, useMortgage ? `首付 ${fmtMoney(downPay)} + 20年低息按揭！` : '全款豪气拿下！');
     showToast(`🏠 喜提新房：${tpl.name}！`, 'success'); checkAchievements(state); autoSave(state); render();
   }
@@ -3873,12 +4189,14 @@
   function sellHouse(houseId) {
     const idx = state.assets.houses.findIndex(x => x.id === houseId);
     if (idx < 0) return;
+    const beforeSnap = captureMetricsSnapshot(state);
     const h = state.assets.houses[idx]; let debtClear = 0;
     if (h.mortgageLoanId) {
       const lIdx = state.finance.loans.findIndex(l => l.id === h.mortgageLoanId);
       if (lIdx >= 0) { debtClear = state.finance.loans[lIdx].remaining; state.finance.loans.splice(lIdx, 1); }
     }
     const net = h.currentValue - debtClear; state.finance.cash += net; state.assets.houses.splice(idx, 1);
+    recordInstantDelta(state, beforeSnap, `售出·${h.name}`);
     addLog(state, '房产出售', `售出「${h.name}」`, `结清按揭后净到手 ${fmtMoney(net)}。`);
     showToast(`售房净到手 ${fmtMoney(net)}`, 'success'); autoSave(state); render();
   }
@@ -3886,16 +4204,20 @@
     if (state.age < 18) return showToast('需满18岁购车', 'warning');
     const tpl = CAR_CATALOG.find(c => c.id === templateId);
     if (!tpl || state.finance.cash < tpl.price) return showToast('现金不足', 'error');
+    const beforeSnap = captureMetricsSnapshot(state);
     state.finance.cash -= tpl.price;
     state.assets.cars.push({ id: uid(), templateId: tpl.id, name: tpl.name, purchasePrice: tpl.price, currentValue: roundInt(tpl.price * 0.92), quarterlyUpkeep: tpl.upkeep, charmBonus: tpl.charm, eqBonus: tpl.eq, moodBonus: tpl.mood });
     state.stats.charm = clamp(state.stats.charm + tpl.charm, 0, 100); state.stats.eq = clamp(state.stats.eq + tpl.eq, 0, 100); state.stats.mood = clamp(state.stats.mood + tpl.mood, 0, 100);
+    recordInstantDelta(state, beforeSnap, `提车·${tpl.name}`);
     addLog(state, '喜提爱车', `全款提车「${tpl.name}」`, `花费 ${fmtMoney(tpl.price)}，排面与出行幸福感拉满！`);
     showToast(`🚗 恭喜提车：${tpl.name}！`, 'success'); checkAchievements(state); autoSave(state); render();
   }
   function sellCar(carId) {
     const idx = state.assets.cars.findIndex(c => c.id === carId);
     if (idx < 0) return;
+    const beforeSnap = captureMetricsSnapshot(state);
     const c = state.assets.cars[idx]; state.finance.cash += c.currentValue; state.assets.cars.splice(idx, 1);
+    recordInstantDelta(state, beforeSnap, `卖车·${c.name}`);
     addLog(state, '车产大事', `二手出售「${c.name}」`, `回款 ${fmtMoney(c.currentValue)}。`);
     showToast(`二手卖出回款 ${fmtMoney(c.currentValue)}`, 'success'); autoSave(state); render();
   }
@@ -3904,8 +4226,12 @@
     if (!item) return;
     if (!item.repeatable && hasItem(state, itemId)) return showToast('已拥有该项目', 'warning');
     if (state.finance.cash < item.price) return showToast(`需 ${fmtMoney(item.price)}`, 'error');
+    const beforeSnap = captureMetricsSnapshot(state);
+    const ledger = ensureYearLedger(state);
     state.finance.cash -= item.price; item.apply(state);
+    ledger.livingExpense = (ledger.livingExpense || 0) + item.price;
     if (!item.repeatable) state.assets.purchasedItems.push(itemId);
+    recordInstantDelta(state, beforeSnap, `消费·${item.name}`);
     addLog(state, '品质生活', `消费「${item.name}」（${fmtMoney(item.price)}）`, item.desc);
     showToast(`✨ 完成：${item.name}`, 'success'); checkAchievements(state); autoSave(state); render();
   }
@@ -3921,7 +4247,10 @@
     const finalPrice = roundInt(act.price * cookDiscount);
     if (state.finance.cash < finalPrice) return showToast(`现金不足，需 ${fmtMoney(finalPrice)}`, 'error');
 
+    const beforeSnap = captureMetricsSnapshot(state);
+    const ledger = ensureYearLedger(state);
     state.finance.cash -= finalPrice;
+    if (finalPrice > 0) ledger.livingExpense = (ledger.livingExpense || 0) + finalPrice;
     state.daily.energy -= act.energy;
     state.daily.totalCount = (state.daily.totalCount || 0) + 1;
     state.daily.counts[act.cat] = (state.daily.counts[act.cat] || 0) + 1;
@@ -4019,6 +4348,7 @@
 
     const summaryParts = [statTxt, bodyTxt, ...extraNotes].filter(Boolean).join(' · ');
     state.daily.lastNote = `${act.icon} ${act.name}（${finalPrice > 0 ? `花${fmtMoney(finalPrice)}` : '免费'}）→ ${summaryParts || '身心愉悦'}${surprise ? `\n${surprise}` : ''}`;
+    recordInstantDelta(state, beforeSnap, `日常·${act.name}`);
     addLog(state, '生活日常', `${act.icon} ${act.name}`, surprise || act.desc, summaryParts);
     showToast(surprise ? surprise.slice(0, 38) : `${act.icon} ${act.name}：${summaryParts || '心情大好！'}`, surprise ? 'success' : 'primary');
     checkAchievements(state); autoSave(state); render();
@@ -4079,6 +4409,7 @@
     const totalCost = card.price * count;
     if (state.finance.cash < totalCost) return showToast(`现金不足，需 ${fmtMoney(totalCost)}`, 'error');
 
+    const beforeSnap = captureMetricsSnapshot(state);
     state.finance.cash -= totalCost;
     state.lottery.quarterlyBets += count;
     const luck = getLotteryLuckMult(state);
@@ -4111,6 +4442,7 @@
     };
     if (totalGross === 0) state.stats.mood = clamp(state.stats.mood - 1, 0, 100);
     else if (totalGross > totalCost) state.stats.mood = clamp(state.stats.mood + (totalGross >= 10000 ? 8 : 3), 0, 100);
+    recordInstantDelta(state, beforeSnap, `刮刮乐·${card.name}`);
     showToast(totalGross > 0 ? `🎟️ ${msg}（实收 ${fmtMoney(netPrize)}）` : `😅 ${msg}`, totalGross >= 10000 ? 'success' : (totalGross > 0 ? 'primary' : 'warning'));
     checkAchievements(state); autoSave(state); render();
   }
@@ -4122,6 +4454,7 @@
     const cost = 2 * mult;
     if (state.finance.cash < cost) return showToast(`现金不足，需 ${fmtMoney(cost)}`, 'error');
 
+    const beforeSnap = captureMetricsSnapshot(state);
     state.finance.cash -= cost;
     state.lottery.quarterlyBets += 1;
     const lot = state.lottery;
@@ -4189,6 +4522,7 @@
     const totalGross = tier === 1 ? Math.min(lot.jackpotPool, grossPerNote * mult) : grossPerNote * mult;
     if (tier === 1) lot.jackpotPool = Math.max(8000000, lot.jackpotPool - totalGross);
     const { tax, netPrize } = recordLotteryWin(state, `双色球(${mult}倍)`, cost, totalGross, tierName);
+    recordInstantDelta(state, beforeSnap, `双色球(${mult}倍)`);
 
     lot.lastDraw = {
       type: 'lotto',
@@ -4218,6 +4552,7 @@
     if (!m || m.betDone) return showToast('本季焦点大战已结算，下季更新全新赛事！', 'warning');
     if (state.finance.cash < stake) return showToast(`现金不足，需 ${fmtMoney(stake)}`, 'error');
 
+    const beforeSnap = captureMetricsSnapshot(state);
     state.finance.cash -= stake;
     m.betDone = true;
     const inv = m.odds.map(o => 1 / o);
@@ -4243,6 +4578,7 @@
       detail
     };
     state.stats.mood = clamp(state.stats.mood + (won ? 7 : -4), 0, 100);
+    recordInstantDelta(state, beforeSnap, `竞猜·${m.home}vs${m.away}`);
     showToast(won ? `⚽ 绝杀红单！净收 ${fmtMoney(netPrize)}！` : '💨 竞猜翻车，理性看球莫上头！', won ? 'success' : 'warning');
     checkAchievements(state); autoSave(state); render();
   }
@@ -4387,7 +4723,7 @@
   function hydrateLoadedState(raw) {
     const s = ensureV22State(raw);
     if (!s.flags) s.flags = {};
-    if (!s.flags.yearAccum) s.flags.yearAccum = { income: 0, expense: 0, startNW: calcNetWorth(s) };
+    ensureYearLedger(s);
     if (s.phase === 'playing') s.currentEvent = buildQuarterEvent(s);
     return s;
   }
@@ -4927,6 +5263,19 @@
     `;
   }
 
+  function renderDeltaPill(val, opts = {}) {
+    if (!val || Math.abs(val) < (opts.min || 0.05)) return '';
+    const isMoney = opts.money;
+    const invert = opts.invert; // e.g. debt increase is bad, decrease is good
+    const neutral = opts.neutral; // e.g. weight
+    const pos = val > 0;
+    const cls = neutral ? 'neu' : ((pos !== Boolean(invert)) ? 'pos' : 'neg');
+    const txt = isMoney
+      ? `${pos ? '+' : '-'}${fmtMoneyShort(Math.abs(val))}`
+      : `${pos ? '+' : ''}${opts.fixed ? val.toFixed(1) : val}${opts.unit || ''}`;
+    return `<span class="delta-pill ${cls} tabular">${txt}</span>`;
+  }
+
   function renderGameShell() {
     const s = state;
     ensureV22State(s);
@@ -4939,6 +5288,8 @@
     const b = s.body;
     const bmi = calcBMI(s);
     const sh = getBodyShape(s);
+    const ld = (s.flags && s.flags.lastDelta) || {};
+    const hasYearRep = Boolean(s.flags && s.flags.lastYearReport);
 
     let body = '';
     if (s.tab === 'main') body = renderMainTab();
@@ -4970,6 +5321,7 @@
 
             <div class="flex items-center gap-1 flex-wrap">
               <span class="badge badge-muted" title="${cyc.news}">${cyc.icon} ${cyc.label}</span>
+              ${hasYearRep ? `<button onclick="window.LIFE.openYearSummary()" class="btn btn-ghost btn-sm" title="查看上一年年度总结">📋 ${s.flags.lastYearReport.age}岁年报</button>` : ''}
               <button onclick="window.LIFE.openSaveModal()" class="btn btn-primary btn-sm">💾 存取档</button>
               <button onclick="window.LIFE.toggleTheme()" class="btn btn-ghost btn-sm" title="切换护眼模式">${isDark ? '☀️' : '🌙'}</button>
               <button onclick="window.LIFE.confirmRestart()" class="btn btn-ghost btn-sm">重开</button>
@@ -4979,31 +5331,43 @@
           <div class="grid grid-header-stats gap-3 divider-t">
             <div class="grid grid-3 gap-2">
               <div class="subtle-box px-3 py-2">
-                <div class="text-xs muted">可用现金</div>
+                <div class="flex items-center justify-between gap-1 text-xs">
+                  <span class="muted">可用现金</span>
+                  ${renderDeltaPill(ld.cash, { money: true, min: 1 })}
+                </div>
                 <div class="text-sm font-bold tabular ${s.finance.cash < 0 ? 'text-error' : ''}">${fmtMoney(s.finance.cash)}</div>
               </div>
               <div class="subtle-box px-3 py-2">
-                <div class="text-xs muted">总净资产</div>
+                <div class="flex items-center justify-between gap-1 text-xs">
+                  <span class="muted">总净资产</span>
+                  ${renderDeltaPill(ld.netWorth, { money: true, min: 1 })}
+                </div>
                 <div class="text-sm font-bold tabular text-primary">${fmtMoney(nw)}</div>
               </div>
               <div class="subtle-box px-3 py-2">
-                <div class="text-xs muted">当前负债</div>
+                <div class="flex items-center justify-between gap-1 text-xs">
+                  <span class="muted">当前负债</span>
+                  ${renderDeltaPill(ld.debt, { money: true, invert: true, min: 1 })}
+                </div>
                 <div class="text-sm font-bold tabular ${debt > 0 ? 'text-warning' : 'muted'}">${fmtMoney(debt)}</div>
               </div>
             </div>
 
             <div class="grid grid-5 gap-1">
               ${[
-                ['健康', s.stats.health, s.stats.health <= 25 ? 'var(--error)' : 'var(--success)'],
-                ['智力', s.stats.intellect, 'var(--primary)'],
-                ['情商', s.stats.eq, 'var(--chart-3)'],
-                ['魅力', s.stats.charm, 'var(--chart-4)'],
-                ['心态', s.stats.mood, s.stats.mood <= 25 ? 'var(--error)' : 'var(--chart-2)']
-              ].map(([lbl, val, col]) => `
+                ['健康', s.stats.health, ld.health, s.stats.health <= 25 ? 'var(--error)' : 'var(--success)'],
+                ['智力', s.stats.intellect, ld.intellect, 'var(--primary)'],
+                ['情商', s.stats.eq, ld.eq, 'var(--chart-3)'],
+                ['魅力', s.stats.charm, ld.charm, 'var(--chart-4)'],
+                ['心态', s.stats.mood, ld.mood, s.stats.mood <= 25 ? 'var(--error)' : 'var(--chart-2)']
+              ].map(([lbl, val, dv, col]) => `
                 <div class="subtle-box" style="padding:6px 7px;">
-                  <div class="flex items-center justify-between text-xs">
+                  <div class="flex items-center justify-between gap-1 text-xs">
                     <span class="muted">${lbl}</span>
-                    <strong class="tabular">${val}</strong>
+                    <span class="flex items-center gap-1 tabular">
+                      <strong>${val}</strong>
+                      ${renderDeltaPill(dv, { min: 1 })}
+                    </span>
                   </div>
                   <div class="bar-track"><div class="bar-fill" style="width:${clamp(val, 0, 100)}%;background:${col};"></div></div>
                 </div>
@@ -5011,23 +5375,32 @@
             </div>
           </div>
 
-          <!-- v3.0 动态身高·体重·BMI体型·颜值·体能状态条 -->
+          <!-- v3.1 动态身高·体重·BMI体型·颜值·体能状态条（含实时增减标注） -->
           <div class="body-strip">
             <div class="body-chip tabular">
               <span class="muted">📏 身高</span>
-              <strong>${b.height.toFixed(1)}cm</strong>
+              <span class="flex items-center gap-1">
+                <strong>${b.height.toFixed(1)}cm</strong>
+                ${renderDeltaPill(ld.height, { fixed: true, min: 0.1 })}
+              </span>
             </div>
             <button onclick="window.LIFE.jumpTo('shop','daily')" class="body-chip tabular" style="cursor:pointer;text-align:left;" title="去日常休闲健身/煮饭管理身材">
-              <span class="muted">⚖️ ${b.weight.toFixed(1)}kg</span>
+              <span class="muted">⚖️ ${b.weight.toFixed(1)}kg ${renderDeltaPill(ld.weight, { fixed: true, neutral: true, min: 0.1 })}</span>
               <span class="badge ${sh.tone}" style="padding:0 5px;font-size:10.5px;">${sh.label}${s.age >= 16 ? `·${bmi}` : ''}</span>
             </button>
             <button onclick="window.LIFE.jumpTo('shop','daily')" class="body-chip tabular" style="cursor:pointer;text-align:left;" title="颜值会随年龄、身材、运动、作息与穿搭动态变化">
               <span class="muted">✨ 颜值</span>
-              <strong style="color:${b.looks >= 80 ? 'var(--error)' : (b.looks >= 62 ? 'var(--primary)' : 'var(--muted)')}">${b.looks}</strong>
+              <span class="flex items-center gap-1">
+                <strong style="color:${b.looks >= 80 ? 'var(--error)' : (b.looks >= 62 ? 'var(--primary)' : 'var(--muted)')}">${b.looks}</strong>
+                ${renderDeltaPill(ld.looks, { min: 1 })}
+              </span>
             </button>
             <button onclick="window.LIFE.jumpTo('shop','daily')" class="body-chip tabular" style="cursor:pointer;text-align:left;" title="体能越高越不易发福与衰老">
               <span class="muted">💪 体能</span>
-              <strong class="${b.fitScore >= 65 ? 'text-success' : ''}">${b.fitScore}</strong>
+              <span class="flex items-center gap-1">
+                <strong class="${b.fitScore >= 65 ? 'text-success' : ''}">${b.fitScore}</strong>
+                ${renderDeltaPill(ld.fitScore, { min: 1 })}
+              </span>
             </button>
           </div>
 
@@ -5196,10 +5569,56 @@
     const s = state;
     const ev = s.currentEvent || buildQuarterEvent(s);
     const fb = s.flags.lastQuarterFeedback;
-    const yr = s.quarter === 1 ? s.flags.lastYearReport : null;
+    const yr = s.flags.lastYearReport || null;
+    const ld = (s.flags && s.flags.lastDelta) || null;
     const cyc = ECONOMY_CYCLES[s.economy];
     const affairs = buildKeyAffairs(s);
     const majorHighlights = s.logs.filter(isMajorLog).slice(0, 7);
+
+    // 汇总固定框位一：数值增减标签（现金、净资产、五维、身高体重颜值体能）
+    const deltaChips = [];
+    if (ld) {
+      if (ld.cash) deltaChips.push(['现金', ld.cash, { money: true }]);
+      if (ld.netWorth && ld.netWorth !== ld.cash) deltaChips.push(['净资产', ld.netWorth, { money: true }]);
+      if (ld.debt) deltaChips.push(['负债', ld.debt, { money: true, invert: true }]);
+      if (ld.height) deltaChips.push(['身高', ld.height, { fixed: true, unit: 'cm' }]);
+      if (ld.weight) deltaChips.push(['体重', ld.weight, { fixed: true, unit: 'kg', neutral: true }]);
+      if (ld.looks) deltaChips.push(['颜值', ld.looks, {}]);
+      if (ld.fitScore) deltaChips.push(['体能', ld.fitScore, {}]);
+      if (ld.health) deltaChips.push(['健康', ld.health, {}]);
+      if (ld.intellect) deltaChips.push(['智力', ld.intellect, {}]);
+      if (ld.eq) deltaChips.push(['情商', ld.eq, {}]);
+      if (ld.charm) deltaChips.push(['魅力', ld.charm, {}]);
+      if (ld.mood) deltaChips.push(['心态', ld.mood, {}]);
+    }
+
+    // 汇总固定框位二：重点影响、家庭变故、自身成长与突发意外
+    const impactFeed = [];
+    if (fb && fb.incident) {
+      impactFeed.push({
+        badge: fb.incident.good ? '✨ 本季奇遇' : '⚠️ 突发意外',
+        tone: fb.incident.good ? 'badge-success' : 'badge-error',
+        title: fb.incident.title,
+        desc: fb.incident.text,
+        meta: fb.incident.impact,
+        when: `${fb.age}岁Q${fb.quarter}`
+      });
+    }
+    const recentMajor = s.logs.filter(l => isMajorLog(l) && !(fb && fb.incident && l.title === fb.incident.title)).slice(0, 3);
+    for (const lg of recentMajor) {
+      if (impactFeed.length >= 3) break;
+      const isFam = ['家庭巨变', '亲情', '继承', '伴侣大事', '步入婚姻', '离婚', '喜得贵子', '双胞胎', '子女高考', '子女升学', '子女就业', '生离死别'].includes(lg.tag);
+      const isBad = ['突发意外', '意外事故', '危机考验', '财务预警', '离婚', '生离死别'].includes(lg.tag);
+      const catTag = isFam ? `🏠 ${lg.tag}` : (['命运拐点', '跨城迁居', '海外留学', '爆红出圈', '幸运大奖'].includes(lg.tag) ? `⚡ ${lg.tag}` : `🌱 ${lg.tag}`);
+      impactFeed.push({
+        badge: catTag,
+        tone: isBad ? 'badge-error' : (isFam ? 'badge-warning' : 'badge-primary'),
+        title: lg.title,
+        desc: lg.text,
+        meta: lg.deltas || '',
+        when: `${lg.age}岁Q${lg.quarter}`
+      });
+    }
 
     return `
       <div class="grid grid-main-split gap-4">
@@ -5221,47 +5640,72 @@
             ` : `<span class="text-xs font-bold text-warning">⚡ 重要人生节点 · 请亲自决定</span>`}
           </div>
 
-          ${yr ? `
-            <div class="card p-3 space-y-1 text-xs" style="border-color:var(--primary-border);">
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <strong class="text-primary">🎆 ${yr.year}年（${yr.age}岁）年度收官总结</strong>
-                <strong class="tabular ${yr.nwDiff >= 0 ? 'text-success' : 'text-error'}">
-                  净资产 ${yr.nwDiff >= 0 ? '+' : ''}${fmtMoney(yr.nwDiff)}
-                </strong>
+          <!-- v3.1 固定双框位：阶段数值增减 + 重点影响/家庭变故/自己成长 -->
+          <div class="fixed-stage-grid">
+            <!-- 固定框位 1：本季/近期数值增减与抉择 -->
+            <div class="card p-3 space-y-2 text-xs stage-box">
+              <div class="flex items-center justify-between gap-2 divider-b">
+                <strong class="text-primary">📊 ${ld && ld.label ? escapeHtml(ld.label) : '本阶段数值增减'}</strong>
+                ${yr ? `<button onclick="window.LIFE.openYearSummary()" class="btn btn-ghost btn-sm" style="padding:2px 7px;font-size:11px;">📋 ${yr.age}岁年度总结</button>` : `<span class="muted">${s.age}岁Q${s.quarter}</span>`}
               </div>
-              <div class="flex flex-wrap gap-3 muted tabular">
-                <span>年收入 <strong style="color:var(--fg)">${fmtMoney(yr.income)}</strong></span>
-                <span>年支出 <strong style="color:var(--fg)">${fmtMoney(yr.expense)}</strong></span>
-                <span>年末净资产 <strong class="text-primary">${fmtMoney(yr.netWorth)}</strong></span>
-              </div>
+              ${deltaChips.length > 0 ? `
+                <div class="flex flex-wrap gap-1">
+                  ${deltaChips.map(([name, val, opt]) => {
+                    const pos = val > 0;
+                    const cls = opt.neutral ? 'neu' : ((pos !== Boolean(opt.invert)) ? 'pos' : 'neg');
+                    const txt = opt.money ? `${pos ? '+' : '-'}${fmtMoneyShort(Math.abs(val))}` : `${pos ? '+' : ''}${opt.fixed ? val.toFixed(1) : val}${opt.unit || ''}`;
+                    return `<span class="delta-chip ${cls} tabular">${name} ${txt}</span>`;
+                  }).join('')}
+                </div>
+              ` : `<div class="muted">做出本季抉择或日常活动后，所有加减变化会立刻标在这里。</div>`}
+              ${fb ? `
+                <div class="subtle-box px-2 py-2 space-y-1">
+                  <div class="flex items-center justify-between gap-1">
+                    <strong class="truncate">上季抉择：${escapeHtml(fb.choiceTitle)}</strong>
+                    <span class="muted tabular shrink-0">${fb.age}岁Q${fb.quarter}</span>
+                  </div>
+                  <div class="muted leading-relaxed">${escapeHtml(fb.resultText)}</div>
+                  ${(fb.cashflow && fb.cashflow.detail && fb.cashflow.detail.length) ? `
+                    <div class="flex flex-wrap gap-1 pt-1">
+                      ${fb.cashflow.detail.slice(0, 4).map(d => `<span class="badge badge-muted tabular" style="font-size:10.5px;padding:0 5px;">${escapeHtml(d)}</span>`).join('')}
+                    </div>
+                  ` : ''}
+                </div>
+              ` : `
+                <div class="subtle-box px-2 py-2 muted">
+                  初临人间！每次推进季度、健身、买房、炒股或中奖，顶部与此处都会实时标注各项增减。
+                </div>
+              `}
             </div>
-          ` : ''}
 
-          ${fb && fb.incident ? `
-            <div class="card p-3 space-y-1 text-xs" style="border-color:${fb.incident.good ? 'var(--success-border)' : 'var(--error-border)'};background:${fb.incident.good ? 'var(--success-soft)' : 'var(--error-soft)'};">
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <strong class="${fb.incident.good ? 'text-success' : 'text-error'}">${fb.incident.good ? '✨ 随机奇遇' : '⚠️ 突发意外/事故'}：${escapeHtml(fb.incident.title)}</strong>
-                <span class="badge ${fb.incident.good ? 'badge-success' : 'badge-error'}">${escapeHtml(fb.incident.impact)}</span>
+            <!-- 固定框位 2：近期重点影响 · 家庭变故与自身成长 -->
+            <div class="card p-3 space-y-2 text-xs stage-box">
+              <div class="flex items-center justify-between gap-2 divider-b">
+                <strong>⚡ 重点影响 · 变故与成长</strong>
+                <span class="muted">家庭 / 成长 / 意外</span>
               </div>
-              <div class="leading-relaxed">${escapeHtml(fb.incident.text)}</div>
+              ${impactFeed.length > 0 ? `
+                <div class="space-y-1.5">
+                  ${impactFeed.map(it => `
+                    <div class="subtle-box px-2 py-1.5 space-y-0.5">
+                      <div class="flex items-center justify-between gap-1">
+                        <div class="flex items-center gap-1 min-w-0">
+                          <span class="badge ${it.tone}" style="font-size:10.5px;padding:0 5px;">${escapeHtml(it.badge)}</span>
+                          <strong class="truncate">${escapeHtml(it.title)}</strong>
+                        </div>
+                        <span class="muted tabular shrink-0" style="font-size:10.5px;">${it.when}</span>
+                      </div>
+                      <div class="muted leading-relaxed" style="font-size:11.5px;">${escapeHtml(it.desc)}${it.meta ? ` <strong style="color:var(--fg);">(${escapeHtml(it.meta)})</strong>` : ''}</div>
+                    </div>
+                  `).join('')}
+                </div>
+              ` : `
+                <div class="subtle-box px-2 py-2 muted leading-relaxed">
+                  家庭变故、身高/颜值成长、升学晋升、买卖房车、命运拐点与突发意外都会第一时间固定记在这里。
+                </div>
+              `}
             </div>
-          ` : ''}
-
-          ${fb ? `
-            <div class="subtle-box p-3 space-y-1 text-xs">
-              <div class="flex flex-wrap items-center justify-between gap-2">
-                <strong>上季结果（${fb.age}岁Q${fb.quarter} · ${escapeHtml(fb.choiceTitle)}）</strong>
-                <strong class="tabular ${fb.nwDiff >= 0 ? 'text-success' : 'text-error'}">
-                  ${fb.nwDiff >= 0 ? '+' : ''}${fmtMoney(fb.nwDiff)}
-                </strong>
-              </div>
-              <p class="muted leading-relaxed" style="margin:0;">${escapeHtml(fb.resultText)}</p>
-              <div class="flex flex-wrap gap-1 mt-1">
-                ${fb.deltas ? `<span class="badge badge-primary">${escapeHtml(fb.deltas)}</span>` : ''}
-                ${(fb.cashflow.detail || []).slice(0, 5).map(d => `<span class="badge badge-muted tabular">${escapeHtml(d)}</span>`).join('')}
-              </div>
-            </div>
-          ` : ''}
+          </div>
 
           <!-- 当季核心抉择卡 -->
           <div class="card p-4 space-y-3" style="${ev.tone === 'bad' ? 'border-color:var(--error-border);' : (ev.tone === 'good' ? 'border-color:var(--success-border);' : '')}">
@@ -5517,7 +5961,7 @@
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 class="text-base font-bold" style="margin:0;">📡 今日财经快讯 · 真伪博弈情报局</h3>
-                <div class="text-xs muted mt-1">市场充满不确定性：真消息也可能<strong>见光死 / 提前消化</strong>，假小作文也可能遇到<strong>游资将错就错</strong>；高价请机构尽调同样有误判风险，切忌盲目梭哈！</div>
+                <div class="text-xs muted mt-1">自行研判仅凭<strong>年龄阅历 / 金融专业 / 实战经验 / 信源可靠度</strong>（通常 40%~62%，近乎博弈）；付费机构尽调也仅 <strong>52%~70%</strong> 参考倾向，且真消息仍会<strong>见光死</strong>、假消息也会被<strong>游资照炒</strong>！</div>
               </div>
               <span class="badge badge-warning">第 ${s.finance.marketDay} 交易日实时情报</span>
             </div>
@@ -5552,8 +5996,8 @@
                         <button onclick="window.LIFE.verifyIntel('${item.id}','free')" class="btn btn-ghost btn-sm">🧠 自行研判 (免费)</button>
                       ` : ''}
                       ${item.status !== 'verified_pro' ? `
-                        <button onclick="window.LIFE.verifyIntel('${item.id}','pro')" class="btn btn-primary btn-sm">🔍 付费机构尽调 (${fmtMoneyShort(proFee)} · 仍存误判)</button>
-                      ` : `<span class="badge badge-primary">📋 已购机构研报 (置信~${item.confidence || 82}%)</span>`}
+                        <button onclick="window.LIFE.verifyIntel('${item.id}','pro')" class="btn btn-primary btn-sm">🔍 付费机构尽调 (${fmtMoneyShort(proFee)} · 约52~70%)</button>
+                      ` : `<span class="badge badge-primary">📋 已购研报 (参考~${item.confidence || 62}%)</span>`}
                       <button onclick="window.LIFE.openAssetModal('${item.targetType}','${item.targetId}')" class="btn btn-ghost btn-sm">🎯 去交易/看走势</button>
                     </div>
                   </div>
@@ -6714,7 +7158,7 @@
                   ${inf.verifyNote ? `<div class="subtle-box px-3 py-2 font-semibold" style="background:var(--card);">${escapeHtml(inf.verifyNote)}</div>` : ''}
                   <div class="flex flex-wrap gap-1">
                     ${inf.status === 'unverified' ? `<button onclick="window.LIFE.verifyIntel('${inf.id}','free'); window.LIFE.openAssetModal('${type}','${id}')" class="btn btn-ghost btn-sm">🧠 自行研判 (免费)</button>` : ''}
-                    ${inf.status !== 'verified_pro' ? `<button onclick="window.LIFE.verifyIntel('${inf.id}','pro'); window.LIFE.openAssetModal('${type}','${id}')" class="btn btn-primary btn-sm">🔍 付费机构尽调 (${fmtMoneyShort(proFee)} · 仍存误判)</button>` : `<span class="badge badge-primary">📋 已购机构研报 (置信~${inf.confidence || 82}%)</span>`}
+                    ${inf.status !== 'verified_pro' ? `<button onclick="window.LIFE.verifyIntel('${inf.id}','pro'); window.LIFE.openAssetModal('${type}','${id}')" class="btn btn-primary btn-sm">🔍 付费机构尽调 (${fmtMoneyShort(proFee)} · 约52~70%)</button>` : `<span class="badge badge-primary">📋 已购研报 (参考~${inf.confidence || 62}%)</span>`}
                   </div>
                 </div>
               `).join('')}
@@ -6751,6 +7195,137 @@
             <button onclick="window.LIFE.openSaveModal()" class="btn btn-ghost btn-sm">先去存档</button>
             <button onclick="window.LIFE.closeModal(); window.LIFE.restartFresh()" class="btn btn-primary btn-sm">确定重开</button>
           </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function openYearSummaryModal() {
+    if (!state || !state.flags || !state.flags.lastYearReport) return;
+    const yr = state.flags.lastYearReport;
+    const root = document.getElementById('modal-root');
+    if (!root) return;
+
+    const fmtSignedYuan = (n) => {
+      const v = roundInt(n || 0);
+      if (v === 0) return '<span class="muted tabular">0</span>';
+      const cls = v > 0 ? 'ys-pos' : 'ys-neg';
+      return `<span class="${cls} tabular">${v > 0 ? '+' : '-'}${Math.abs(v).toLocaleString('zh-CN')}</span>`;
+    };
+    const fmtNegYuan = (n) => {
+      const v = Math.abs(roundInt(n || 0));
+      if (v === 0) return '<span class="muted tabular">-0</span>';
+      return `<span class="ys-neg tabular">-${v.toLocaleString('zh-CN')}</span>`;
+    };
+    const d = yr.delta || {};
+    const fmtStatDiff = (v, unit = '', fixed = false) => {
+      if (!v || Math.abs(v) < 0.05) return '<span class="muted">无变化</span>';
+      const pos = v > 0;
+      const cls = pos ? 'ys-pos' : 'ys-neg';
+      return `<span class="${cls} tabular">${pos ? '+' : ''}${fixed ? v.toFixed(1) : v}${unit}</span>`;
+    };
+
+    const ledgerRows = [
+      ['全年收入', fmtSignedYuan(yr.income || 0)],
+      ['生活与日常支出', fmtNegYuan(yr.livingExpense !== undefined ? yr.livingExpense : (yr.expense || 0))],
+      ['房贷车贷 / 债务偿还', fmtNegYuan(yr.loanPay || 0)],
+      ['股基已实现盈亏', fmtSignedYuan(yr.realizedInvest || 0)],
+      ['基金持仓浮动', fmtSignedYuan(yr.fundFloat || 0)],
+      ['股票持仓浮动', fmtSignedYuan(yr.stockFloat || 0)],
+      ['实体与创业浮动', fmtSignedYuan(yr.projectFloat || 0)],
+      ['房产与车产浮动', fmtSignedYuan(yr.assetFloat || 0)]
+    ];
+    if (yr.lotteryNet) ledgerRows.push(['幸运彩票净盈亏', fmtSignedYuan(yr.lotteryNet)]);
+
+    const highlights = Array.isArray(yr.highlights) ? yr.highlights : [];
+    const kids = Array.isArray(yr.childrenSummary) ? yr.childrenSummary : [];
+
+    root.innerHTML = `
+      <div class="modal-backdrop" onclick="if(event.target===this) window.LIFE.closeModal()">
+        <div class="modal-box year-modal space-y-3 fade-in">
+          <div class="text-center space-y-1 divider-b" style="padding-bottom:10px;">
+            <span class="badge badge-primary">${yr.year} 年收官账本</span>
+            <h2 class="text-xl font-extrabold" style="margin:4px 0 2px;">第 ${yr.age} 岁 · 年度总结</h2>
+            <div class="text-xs muted">这一年的账，这一年的成长与心情</div>
+          </div>
+
+          <!-- 全年收支与资产明细 -->
+          <div class="ys-ledger text-xs">
+            ${ledgerRows.map(([k, valHtml]) => `
+              <div class="ys-row">
+                <span class="muted">${k}</span>
+                <strong class="text-sm">${valHtml}</strong>
+              </div>
+            `).join('')}
+            <div class="ys-row ys-total">
+              <strong>全年总盈亏（净资产变动）</strong>
+              <strong class="text-base">${fmtSignedYuan(yr.nwDiff || 0)}</strong>
+            </div>
+            <div class="ys-row">
+              <span class="muted">年末手头现金</span>
+              <strong class="tabular text-sm ${(yr.endCash || 0) < 0 ? 'ys-neg' : ''}">${roundInt(yr.endCash !== undefined ? yr.endCash : state.finance.cash).toLocaleString('zh-CN')} 元</strong>
+            </div>
+            <div class="ys-row">
+              <span class="muted">年末总净资产</span>
+              <strong class="tabular text-sm text-primary">${roundInt(yr.netWorth || 0).toLocaleString('zh-CN')} 元</strong>
+            </div>
+            <div class="ys-row">
+              <span class="muted">心态变化</span>
+              <strong class="text-sm">${fmtStatDiff(d.mood || 0)}</strong>
+            </div>
+          </div>
+
+          <!-- 全年身体与五维成长变化 -->
+          <div class="subtle-box p-3 space-y-2 text-xs">
+            <div class="font-bold">🧬 这一年的成长与属性变化</div>
+            <div class="grid grid-2 gap-2 tabular">
+              <div><span class="muted">身高：</span>${yr.startHeight ? `${yr.startHeight.toFixed(1)}→${yr.endHeight.toFixed(1)}cm` : `${state.body.height.toFixed(1)}cm`} ${d.height ? fmtStatDiff(d.height, 'cm', true) : ''}</div>
+              <div><span class="muted">体重：</span>${yr.startWeight ? `${yr.startWeight.toFixed(1)}→${yr.endWeight.toFixed(1)}kg` : `${state.body.weight.toFixed(1)}kg`} ${d.weight ? fmtStatDiff(d.weight, 'kg', true) : ''}</div>
+              <div><span class="muted">颜值：</span>${fmtStatDiff(d.looks || 0)} <span class="muted">· 体能：</span>${fmtStatDiff(d.fitScore || 0)}</div>
+              <div><span class="muted">当前体型：</span><strong>${escapeHtml(yr.bodyShape || getBodyShape(state).label)}</strong></div>
+            </div>
+            <div class="flex flex-wrap gap-2 pt-1 tabular">
+              <span>健康 ${fmtStatDiff(d.health || 0)}</span>
+              <span>智力 ${fmtStatDiff(d.intellect || 0)}</span>
+              <span>情商 ${fmtStatDiff(d.eq || 0)}</span>
+              <span>魅力 ${fmtStatDiff(d.charm || 0)}</span>
+              <span>心态 ${fmtStatDiff(d.mood || 0)}</span>
+            </div>
+          </div>
+
+          <!-- 这一年发生了什么（重大事件 / 家庭变故 / 抉择） -->
+          <div class="subtle-box p-3 space-y-2 text-xs">
+            <div class="font-bold">📌 这一年发生了什么（重点变故与抉择）</div>
+            ${highlights.length > 0 ? `
+              <div class="space-y-1.5">
+                ${highlights.map(h => `
+                  <div class="leading-relaxed">
+                    <span class="badge ${h.isMajor ? 'badge-warning' : 'badge-muted'}" style="font-size:10.5px;padding:0 5px;">${escapeHtml(h.tag)}</span>
+                    <strong>${escapeHtml(h.title)}</strong>
+                    <span class="muted"> — ${escapeHtml(h.text)}</span>
+                    ${h.deltas ? `<span class="text-primary font-semibold"> (${escapeHtml(h.deltas)})</span>` : ''}
+                  </div>
+                `).join('')}
+              </div>
+            ` : `<div class="muted">平平安安、稳扎稳打度过了充实的一年。</div>`}
+          </div>
+
+          <!-- 伴侣、孩子与父母近况（贴合参考图底部细节） -->
+          <div class="space-y-1 text-xs muted leading-relaxed px-1">
+            ${kids.length > 0 ? `
+              <div><strong style="color:var(--fg);">孩子：</strong>${kids.map(c => `${escapeHtml(c.name)} ${c.age}岁（${c.age >= 22 && c.careerTitle ? escapeHtml(c.careerTitle) : `学业 ${c.intellect}`} · 心情 ${c.happiness}）`).join('；')}</div>
+            ` : ''}
+            ${yr.partnerSummary ? `
+              <div><strong style="color:var(--fg);">${yr.partnerSummary.status === 'married' ? '配偶' : '伴侣'}：</strong>${escapeHtml(yr.partnerSummary.name)} ${yr.partnerSummary.age}岁（感情 ${yr.partnerSummary.affection}/100）</div>
+            ` : ''}
+            ${yr.parentsSummary && (yr.parentsSummary.fatherAlive || yr.parentsSummary.motherAlive) ? `
+              <div><strong style="color:var(--fg);">父母：</strong>${yr.parentsSummary.fatherAlive ? `父 ${yr.parentsSummary.fatherAge}岁` : '父已故'} / ${yr.parentsSummary.motherAlive ? `母 ${yr.parentsSummary.motherAge}岁` : '母已故'}（亲密 ${yr.parentsSummary.relation}）</div>
+            ` : ''}
+          </div>
+
+          <button onclick="window.LIFE.closeModal()" class="btn ys-continue-btn w-full">
+            继续迈入第 ${yr.nextAge || (yr.age + 1)} 岁 →
+          </button>
         </div>
       </div>
     `;
@@ -6865,7 +7440,7 @@
     refreshMatch: refreshMatchCandidates, pursue: pursueCandidate, partnerInteract, visitParents,
     setChildStyle: setChildEduStyle, accompanyChild, helpChildHouse,
     openSaveModal, saveToSlot, loadFromSlot, deleteSlot, copySaveCode, importSaveCode, exportJsonFile, importJsonFile,
-    openCareerModal, closeModal, switchCareer,
+    openCareerModal, openYearSummary: openYearSummaryModal, closeModal, switchCareer,
     __debugState: () => state
   };
 
