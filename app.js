@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = 'v3.3.0';
+  const APP_VERSION = 'v3.3.1';
   const AUTO_SAVE_KEY = 'renjian100_autosave_v2';
   const SLOTS_KEY = 'renjian100_slots_v2';
   const HOF_KEY = 'renjian100_hof_v2';
@@ -7045,57 +7045,66 @@
     `;
   }
 
+  function setModalLock(locked) {
+    if (document.body && document.body.classList) {
+      document.body.classList.toggle('modal-open', Boolean(locked));
+    }
+  }
+
   // -------------------- 6槽位存取档 + 跨设备存档码弹窗 --------------------
   function openSaveModal() {
     const root = document.getElementById('modal-root');
     if (!root) return;
+    setModalLock(true);
     const slots = getSaveSlots();
     const hasCur = Boolean(state && state.phase === 'playing');
     root.innerHTML = `
       <div class="modal-backdrop" onclick="if(event.target===this) window.LIFE.closeModal()">
-        <div class="modal-box space-y-4 fade-in">
-          <div class="flex items-center justify-between divider-b">
-            <div>
-              <h3 class="text-base font-bold" style="margin:0;">💾 多槽位存档 / 读档中心</h3>
-              <div class="text-xs muted">随时保存人生分支，换手机可用下方「存档码」免VPN同步</div>
+        <div class="modal-box space-y-3 fade-in">
+          <div class="modal-head flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <h3 class="text-base font-bold" style="margin:0;">💾 存档 / 读档中心</h3>
+              <div class="text-xs muted">支持 6 槽位本地存档与免 VPN 存档码同步</div>
             </div>
-            <button onclick="window.LIFE.closeModal()" class="btn btn-ghost btn-sm">关闭</button>
+            <button onclick="window.LIFE.closeModal()" class="btn btn-ghost btn-sm shrink-0">关闭</button>
           </div>
 
           ${hasCur ? `
-            <div class="subtle-box p-3 space-y-2 text-xs">
-              <div class="font-bold">当前进度：${escapeHtml(state.name)} · ${state.age}岁 ${QUARTERS[state.quarter]} · 净资产 ${fmtMoney(calcNetWorth(state))}</div>
-              <input id="save-note-input" class="input" maxlength="22" placeholder="可选：给本次存档起个备注（如：18岁高考前 / 30岁创业前）" />
+            <div class="subtle-box p-2.5 space-y-1.5 text-xs">
+              <div class="font-bold">当前：${escapeHtml(state.name)} · ${state.age}岁 ${QUARTERS[state.quarter]} · ${fmtMoney(calcNetWorth(state))}</div>
+              <input id="save-note-input" class="input" maxlength="22" placeholder="可选备注（如：18岁高考前 / 30岁创业前）" />
             </div>
           ` : ''}
 
-          <div class="grid grid-auto-2 gap-2 text-xs">
+          <div class="save-slot-grid text-xs">
             ${slots.map((slot, idx) => `
-              <div class="subtle-box p-3 flex flex-col justify-between gap-2">
+              <div class="subtle-box save-slot-card">
                 <div>
-                  <div class="flex justify-between items-center">
+                  <div class="flex justify-between items-center gap-1">
                     <span class="badge badge-primary">槽位 ${idx + 1}</span>
-                    <span class="muted">${slot ? slot.savedAt : '空闲'}</span>
+                    <span class="muted truncate" style="font-size:11px;">${slot ? slot.savedAt : '空闲'}</span>
                   </div>
                   ${slot ? `
-                    <div class="font-bold text-sm mt-1 truncate">${escapeHtml(slot.note)}</div>
-                    <div class="muted tabular">${escapeHtml(slot.summary.name)} · ${slot.summary.age}岁Q${slot.summary.quarter} · ${fmtMoney(slot.summary.netWorth)}</div>
-                  ` : `<div class="muted mt-2">空存档槽，点击下方存入当前人生</div>`}
+                    <div class="font-bold mt-1 truncate">${escapeHtml(slot.note)}</div>
+                    <div class="muted tabular truncate" style="font-size:11px;">${escapeHtml(slot.summary.name)} · ${slot.summary.age}岁Q${slot.summary.quarter} · ${fmtMoney(slot.summary.netWorth)}</div>
+                  ` : `<div class="muted mt-1.5" style="font-size:11px;">${hasCur ? '空槽位，可存入进度' : '暂无本地存档'}</div>`}
                 </div>
-                <div class="flex gap-1">
-                  ${hasCur ? `<button onclick="window.LIFE.saveToSlot(${idx})" class="btn btn-primary btn-sm flex-1">${slot ? '覆盖存入' : '存入此处'}</button>` : ''}
-                  ${slot ? `<button onclick="window.LIFE.loadFromSlot(${idx})" class="btn btn-ghost btn-sm flex-1">读取</button><button onclick="window.LIFE.deleteSlot(${idx})" class="btn btn-danger btn-sm">删</button>` : ''}
-                </div>
+                ${(hasCur || slot) ? `
+                  <div class="flex gap-1">
+                    ${hasCur ? `<button onclick="window.LIFE.saveToSlot(${idx})" class="btn btn-primary btn-xs flex-1">${slot ? '覆盖' : '存入'}</button>` : ''}
+                    ${slot ? `<button onclick="window.LIFE.loadFromSlot(${idx})" class="btn btn-ghost btn-xs flex-1">读取</button><button onclick="window.LIFE.deleteSlot(${idx})" class="btn btn-danger btn-xs">删</button>` : ''}
+                  </div>
+                ` : ''}
               </div>
             `).join('')}
           </div>
 
           <div class="divider-t space-y-2 text-xs">
-            <div class="font-bold">📱 跨手机同步（存档码 / JSON 文件 · 无需 VPN & 无需登录）</div>
-            <textarea id="save-code-box" rows="2" class="input" placeholder="点击「复制存档码」生成，或在此粘贴另一台手机发来的 RJ100:... 存档码后点击导入"></textarea>
-            <div class="flex flex-wrap gap-2">
-              ${hasCur ? `<button onclick="window.LIFE.copySaveCode()" class="btn btn-primary btn-sm">📋 复制当前存档码</button>` : ''}
-              <button onclick="window.LIFE.importSaveCode()" class="btn btn-ghost btn-sm">📥 粘贴存档码读档</button>
+            <div class="font-bold">📱 跨手机同步（存档码 / JSON · 免 VPN）</div>
+            <textarea id="save-code-box" rows="2" class="input" placeholder="点「复制存档码」生成，或粘贴另一台手机的 RJ100:... 存档码后导入"></textarea>
+            <div class="flex flex-wrap gap-1.5">
+              ${hasCur ? `<button onclick="window.LIFE.copySaveCode()" class="btn btn-primary btn-sm">📋 复制存档码</button>` : ''}
+              <button onclick="window.LIFE.importSaveCode()" class="btn btn-ghost btn-sm">📥 粘贴读档</button>
               ${hasCur ? `<button onclick="window.LIFE.exportJsonFile()" class="btn btn-ghost btn-sm">导出 JSON</button>` : ''}
               <label class="btn btn-ghost btn-sm" style="cursor:pointer;">导入 JSON<input type="file" accept=".json,application/json" style="display:none;" onchange="window.LIFE.importJsonFile(this)" /></label>
             </div>
@@ -7108,12 +7117,13 @@
   function openCareerModal() {
     const s = state, root = document.getElementById('modal-root');
     if (!root) return;
+    setModalLock(true);
     root.innerHTML = `
       <div class="modal-backdrop" onclick="if(event.target===this) window.LIFE.closeModal()">
         <div class="modal-box space-y-3 fade-in">
-          <div class="flex items-center justify-between divider-b">
+          <div class="modal-head flex items-center justify-between gap-2">
             <div><h3 class="text-base font-bold" style="margin:0;">🔄 职业赛道转换大厅</h3><div class="text-xs muted">跨行转轨按当前学历能力重新定级</div></div>
-            <button onclick="window.LIFE.closeModal()" class="btn btn-ghost btn-sm">关闭</button>
+            <button onclick="window.LIFE.closeModal()" class="btn btn-ghost btn-sm shrink-0">关闭</button>
           </div>
           <div class="grid grid-auto-2 gap-3 text-xs">
             ${Object.values(CAREER_TRACKS).map(tr => {
@@ -7141,6 +7151,7 @@
     ensureV22State(state);
     const root = document.getElementById('modal-root');
     if (!root) return;
+    setModalLock(true);
     const isStock = type === 'stock';
     const item = isStock ? state.finance.stocks.find(x => x.id === id) : state.finance.funds.find(f => f.id === id);
     if (!item) return;
@@ -7158,7 +7169,7 @@
     root.innerHTML = `
       <div class="modal-backdrop" onclick="if(event.target===this) window.LIFE.closeModal()">
         <div class="modal-box space-y-3 fade-in">
-          <div class="flex items-start justify-between gap-2 divider-b">
+          <div class="modal-head flex items-start justify-between gap-2">
             <div>
               <div class="flex flex-wrap items-center gap-1">
                 <h3 class="text-lg font-extrabold" style="margin:0;">${escapeHtml(item.name)}</h3>
@@ -7166,7 +7177,7 @@
               </div>
               <div class="text-xs muted mt-1">${escapeHtml(item.desc)}</div>
             </div>
-            <button onclick="window.LIFE.closeModal()" class="btn btn-ghost btn-sm">关闭</button>
+            <button onclick="window.LIFE.closeModal()" class="btn btn-ghost btn-sm shrink-0">关闭</button>
           </div>
 
           <div class="flex flex-wrap items-center justify-between gap-2">
@@ -7243,6 +7254,7 @@
     if (!state || state.phase !== 'playing') { window.LIFE.restartFresh(); return; }
     const root = document.getElementById('modal-root');
     if (!root) { window.LIFE.restartFresh(); return; }
+    setModalLock(true);
     root.innerHTML = `
       <div class="modal-backdrop" onclick="if(event.target===this) window.LIFE.closeModal()">
         <div class="modal-box space-y-3 fade-in" style="max-width:380px;">
@@ -7263,6 +7275,7 @@
     const yr = state.flags.lastYearReport;
     const root = document.getElementById('modal-root');
     if (!root) return;
+    setModalLock(true);
 
     const fmtSignedYuan = (n) => {
       const v = roundInt(n || 0);
@@ -7389,7 +7402,7 @@
     `;
   }
 
-  function closeModal() { const r = document.getElementById('modal-root'); if (r) r.innerHTML = ''; }
+  function closeModal() { setModalLock(false); const r = document.getElementById('modal-root'); if (r) r.innerHTML = ''; }
 
   function switchCareer(trackId) {
     if (!state || state.phase !== 'playing') return;
