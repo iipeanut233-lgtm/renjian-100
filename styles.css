@@ -823,6 +823,16 @@ body.modal-open {
   border-radius: 8px;
   padding: 6px 8px;
 }
+.status-banner {
+  background: var(--subtle);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--primary);
+  border-radius: 11px;
+  padding: 9px 11px;
+}
+.status-banner.tone-badge-success { border-left-color: var(--success); background: var(--success-soft); }
+.status-banner.tone-badge-warning { border-left-color: var(--warning); background: var(--warning-soft); }
+.status-banner.tone-badge-error { border-left-color: var(--error); background: var(--error-soft); }
 .choice-meta-row {
   display: flex;
   flex-wrap: wrap;
