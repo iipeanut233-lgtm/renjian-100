@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = 'v4.1.0';
+  const APP_VERSION = 'v4.1.1';
   const AUTO_SAVE_KEY = 'renjian100_autosave_v2';
   const SLOTS_KEY = 'renjian100_slots_v2';
   const HOF_KEY = 'renjian100_hof_v2';
@@ -6586,9 +6586,10 @@
             <div class="flex items-center justify-between"><h3 class="text-base font-bold" style="margin:0;">🏦 银行存款与存单</h3><span class="badge badge-success">保本稳息</span></div>
             <div class="subtle-box p-3 space-y-2 text-xs">
               <div class="flex justify-between"><span>活期余额（年化 ${dr}%）</span><strong class="tabular text-primary">${fmtMoney(s.finance.demandDeposit)}</strong></div>
-              <div class="grid grid-4 gap-1">
+              <div class="grid grid-5 gap-1">
                 <button onclick="window.LIFE.depositDemand(Math.round(window.LIFE.getCash()*0.25))" class="btn btn-ghost btn-sm">存25%</button>
                 <button onclick="window.LIFE.depositDemand(Math.round(window.LIFE.getCash()*0.5))" class="btn btn-ghost btn-sm">存50%</button>
+                <button onclick="window.LIFE.depositDemand(Math.floor(window.LIFE.getCash()))" class="btn btn-primary btn-sm">全存</button>
                 <button onclick="window.LIFE.withdrawDemand(Math.round(window.LIFE.getDemand()*0.5))" class="btn btn-ghost btn-sm">取一半</button>
                 <button onclick="window.LIFE.withdrawDemand(window.LIFE.getDemand())" class="btn btn-ghost btn-sm">全取</button>
               </div>
@@ -6596,18 +6597,20 @@
             <div class="grid grid-auto-2 gap-2 text-xs">
               <div class="subtle-box p-3 space-y-2">
                 <div class="flex justify-between font-bold"><span>1年期定存</span><span class="text-success">${r1}%</span></div>
-                <div class="grid grid-3 gap-1">
+                <div class="grid grid-4 gap-1">
                   <button onclick="window.LIFE.buyTermDeposit(1,50000)" class="btn btn-ghost btn-sm">5万</button>
                   <button onclick="window.LIFE.buyTermDeposit(1,Math.round(window.LIFE.getCash()*0.25))" class="btn btn-ghost btn-sm">25%</button>
                   <button onclick="window.LIFE.buyTermDeposit(1,Math.round(window.LIFE.getCash()*0.5))" class="btn btn-ghost btn-sm">50%</button>
+                  <button onclick="window.LIFE.buyTermDeposit(1,Math.floor(window.LIFE.getCash()))" class="btn btn-primary btn-sm">全存</button>
                 </div>
               </div>
               <div class="subtle-box p-3 space-y-2">
                 <div class="flex justify-between font-bold"><span>3年大额存单</span><span class="text-success">${r3}%</span></div>
-                <div class="grid grid-3 gap-1">
+                <div class="grid grid-4 gap-1">
                   <button onclick="window.LIFE.buyTermDeposit(3,100000)" class="btn btn-ghost btn-sm">10万</button>
                   <button onclick="window.LIFE.buyTermDeposit(3,Math.round(window.LIFE.getCash()*0.25))" class="btn btn-ghost btn-sm">25%</button>
                   <button onclick="window.LIFE.buyTermDeposit(3,Math.round(window.LIFE.getCash()*0.5))" class="btn btn-ghost btn-sm">50%</button>
+                  <button onclick="window.LIFE.buyTermDeposit(3,Math.floor(window.LIFE.getCash()))" class="btn btn-primary btn-sm">全存</button>
                 </div>
               </div>
             </div>
