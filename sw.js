@@ -1,5 +1,5 @@
-const CACHE_NAME = 'renjian-100-v3.3.1';
-const ASSETS = ['./', './index.html', './styles.css?v=3.3.1', './game-data.js?v=3.3.1', './app.js?v=3.3.1', './manifest.json', './icon.svg'];
+const CACHE_NAME = 'renjian-100-v3.3.2';
+const ASSETS = ['./', './index.html', './styles.css?v=3.3.2', './game-data.js?v=3.3.2', './app.js?v=3.3.2', './manifest.json', './icon.svg'];
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();

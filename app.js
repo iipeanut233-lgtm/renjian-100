@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = 'v3.3.1';
+  const APP_VERSION = 'v3.3.2';
   const AUTO_SAVE_KEY = 'renjian100_autosave_v2';
   const SLOTS_KEY = 'renjian100_slots_v2';
   const HOF_KEY = 'renjian100_hof_v2';
@@ -7045,9 +7045,40 @@
     `;
   }
 
+  let _savedModalScrollY = 0;
+  let _modalLocked = false;
   function setModalLock(locked) {
-    if (document.body && document.body.classList) {
-      document.body.classList.toggle('modal-open', Boolean(locked));
+    const html = document.documentElement;
+    const body = document.body;
+    if (!body || !body.classList) return;
+    if (locked) {
+      if (!_modalLocked) {
+        _savedModalScrollY = (typeof window !== 'undefined' && window.scrollY) ? window.scrollY : 0;
+        _modalLocked = true;
+        if (html && html.classList) html.classList.add('modal-open');
+        body.classList.add('modal-open');
+        if (body.style) {
+          body.style.position = 'fixed';
+          body.style.top = `-${_savedModalScrollY}px`;
+          body.style.left = '0';
+          body.style.right = '0';
+          body.style.width = '100%';
+        }
+      }
+    } else if (_modalLocked) {
+      _modalLocked = false;
+      if (html && html.classList) html.classList.remove('modal-open');
+      body.classList.remove('modal-open');
+      if (body.style) {
+        body.style.position = '';
+        body.style.top = '';
+        body.style.left = '';
+        body.style.right = '';
+        body.style.width = '';
+      }
+      if (typeof window !== 'undefined' && window.scrollTo) {
+        window.scrollTo(0, _savedModalScrollY);
+      }
     }
   }
 
