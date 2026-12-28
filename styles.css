@@ -160,6 +160,10 @@ button, input, textarea, select {
 .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .grid-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.grid-6 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (min-width: 768px) {
+  .grid-6 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}
 .grid-auto-1 { grid-template-columns: 1fr; }
 .grid-auto-2 { grid-template-columns: 1fr; }
 .grid-auto-3 { grid-template-columns: 1fr; }
@@ -819,7 +823,45 @@ body.modal-open {
   border-radius: 8px;
   padding: 6px 8px;
 }
+.choice-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0;
+}
+.rel-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+@media (min-width: 640px) {
+  .rel-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.rel-card {
+  padding: 10px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
 @media (max-width: 767px) {
+  body { font-size: 12.5px; line-height: 1.44; }
+  .app-container { padding: 8px 8px 84px; }
+  .text-xs { font-size: 11px; }
+  .text-sm { font-size: 12px; }
+  .text-base { font-size: 13.5px; }
+  .text-lg { font-size: 15px; }
+  .text-xl { font-size: 17px; }
+  .text-2xl { font-size: 20px; }
+  .text-3xl { font-size: 24px; }
+  .p-4 { padding: 11px; }
+  .p-3 { padding: 9px; }
+  .btn { font-size: 12px; padding: 7px 10px; }
+  .btn-sm { font-size: 11px; padding: 5px 8px; }
+  .btn-xs { font-size: 10.5px; padding: 4px 7px; }
+  .badge { font-size: 10.5px; padding: 1px 6px; }
+  .choice-card { padding: 10px 11px; gap: 5px; }
   .fixed-stage-grid { grid-template-columns: 1fr; gap: 8px; }
   .stage-box { max-height: none; overflow-y: visible; }
   .log-scroll { max-height: none; overflow-y: visible; padding-right: 0; }
