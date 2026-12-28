@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = 'v4.1.1';
+  const APP_VERSION = 'v4.1.2';
   const AUTO_SAVE_KEY = 'renjian100_autosave_v2';
   const SLOTS_KEY = 'renjian100_slots_v2';
   const HOF_KEY = 'renjian100_hof_v2';
@@ -4501,6 +4501,18 @@
     state.finance.termDeposits.push({ id: uid(), name: `${years}年期大额存单`, principal: amount, annualRate: rate, quartersLeft: years * 4, totalQuarters: years * 4 });
     showToast(`存入${years}年定存 ${fmtMoney(amount)}（${(rate * 100).toFixed(2)}%）`, 'success'); autoSave(state); render();
   }
+  function withdrawTermDeposit(depId) {
+    if (!state || !state.finance || !Array.isArray(state.finance.termDeposits)) return;
+    const idx = state.finance.termDeposits.findIndex(d => d.id === depId);
+    if (idx === -1) return;
+    const dep = state.finance.termDeposits[idx];
+    state.finance.termDeposits.splice(idx, 1);
+    state.finance.cash += dep.principal;
+    addLog(state, '理财', `${dep.name}提前支取`, `已提前取出本金 ${fmtMoney(dep.principal)}，未到期支取无利息收益。`);
+    showToast(`已提前支取本金 ${fmtMoney(dep.principal)}（无利息）`, 'warning');
+    autoSave(state);
+    render();
+  }
   function takeLoan(type, amount) {
     if (state.age < 18) return showToast('需满18岁才可借贷', 'warning');
     amount = roundInt(amount);
@@ -6614,7 +6626,7 @@
                 </div>
               </div>
             </div>
-            ${s.finance.termDeposits.length ? `<div class="space-y-1">${s.finance.termDeposits.map(d => `<div class="subtle-box px-3 py-2 flex justify-between text-xs tabular"><span>${d.name} ${(d.annualRate * 100).toFixed(2)}%</span><span><strong>${fmtMoney(d.principal)}</strong> · 剩${d.quartersLeft}季</span></div>`).join('')}</div>` : ''}
+            ${s.finance.termDeposits.length ? `<div class="space-y-1.5">${s.finance.termDeposits.map(d => `<div class="subtle-box px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs tabular"><div class="min-w-0"><span>${escapeHtml(d.name)} ${(d.annualRate * 100).toFixed(2)}%</span><div class="muted">本金 <strong style="color:var(--fg)">${fmtMoney(d.principal)}</strong> · 剩${d.quartersLeft}季</div></div><button onclick="window.LIFE.withdrawTermDeposit('${d.id}')" class="btn btn-ghost btn-xs shrink-0" title="提前支取仅退回本金，无利息收益">提前取(无息)</button></div>`).join('')}</div>` : ''}
           </div>
 
           <div class="card p-4 space-y-3">
@@ -8313,7 +8325,7 @@
     choose: (idx) => executeChoice(idx),
     fastForwardYear,
     fastForwardToMilestone,
-    depositDemand, withdrawDemand, buyTermDeposit, takeLoan, repayLoanFull,
+    depositDemand, withdrawDemand, buyTermDeposit, withdrawTermDeposit, takeLoan, repayLoanFull,
     verifyIntel, pulseMarketDay, openAssetModal,
     tradeFund, tradeStock, buyEntity, setEntityStrategy, upgradeEntity, sellEntity,
     launchStartup, ventureAction,
