@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = 'v5.4.0';
+  const APP_VERSION = 'v5.5.0';
   const AUTO_SAVE_KEY = 'renjian100_autosave_v2';
   const SLOTS_KEY = 'renjian100_slots_v2';
   const HOF_KEY = 'renjian100_hof_v2';
@@ -444,6 +444,10 @@
     const fatherJob = pick(origin.fatherJobs);
     const motherJob = pick(origin.motherJobs);
     const familyAnnualIncome = roundInt(rand(origin.annualIncome[0], origin.annualIncome[1]) * (0.85 + city.salaryMult * 0.2));
+    const motherHomemaker = /全职/.test(motherJob);
+    const fatherShare = motherHomemaker ? rand(0.76, 0.92) : rand(0.32, 0.68);
+    const fatherAnnualIncome = roundInt(familyAnnualIncome * fatherShare);
+    const motherAnnualIncome = Math.max(0, familyAnnualIncome - fatherAnnualIncome);
     const familyAssets = roundInt(rand(origin.familyAssets[0], origin.familyAssets[1]) * (0.75 + city.houseMult * 0.25));
 
     let talents = [];
@@ -488,7 +492,7 @@
     return {
       name, gender, birthYear: cfg.birthYear || randInt(1996, 2004),
       city, origin, fatherJob, motherJob, fatherTrait, motherTrait, parentingStyle,
-      familyAnnualIncome, familyAssets,
+      familyAnnualIncome, fatherAnnualIncome, motherAnnualIncome, familyAssets,
       talents, stats: baseStats, adultHeightPot, baseLooks
     };
   }
@@ -542,6 +546,8 @@
         fatherJob: draft.fatherJob,
         motherJob: draft.motherJob,
         annualIncome: draft.familyAnnualIncome,
+        fatherAnnualIncome: draft.fatherAnnualIncome || roundInt(draft.familyAnnualIncome * 0.5),
+        motherAnnualIncome: draft.motherAnnualIncome || roundInt(draft.familyAnnualIncome * 0.5),
         familyAssets: draft.familyAssets
       },
       talents: draft.talents,
@@ -558,6 +564,8 @@
         parentingStyle: draft.parentingStyle || pick(PARENTING_STYLES),
         relation: clamp(72 + Math.round((draft.origin.supportLevel - 50) * 0.3), 55, 95),
         health: randInt(78, 92),
+        assetReveal: 0,
+        assetsHandedOver: false,
         inherited: false
       },
 
@@ -642,7 +650,7 @@
     s.flags.peakNetWorth = calcNetWorth(s);
     s.flags.yearAccum = createYearLedger(s);
     addLog(s, '出生', `降生于${s.city.name}·${s.origin.label}`,
-      `公元${s.birthYear}年春，你在${s.city.name}的一声啼哭中来到人间。父亲是${s.origin.fatherJob}，母亲是${s.origin.motherJob}，家庭年入约${fmtMoney(s.origin.annualIncome)}（父母家底 ${fmtMoney(s.origin.familyAssets)}）。天生拥有「${s.talents.map(t => t.name).join('」「')}」，婴幼儿期开销全由父母承担，3岁入幼儿园起将陆续获得零花钱！`);
+      `公元${s.birthYear}年春，你在${s.city.name}的一声啼哭中来到人间。父亲是${s.origin.fatherJob}，母亲是${s.origin.motherJob}（具体家底父母暂未透露，成长后可凭学识洞察或向父母打听）。天生拥有「${s.talents.map(t => t.name).join('」「')}」，婴幼儿期开销全由父母承担，3岁入幼儿园起将陆续获得零花钱！`);
     recordYearSnapshot(s);
     s.currentEvent = buildQuarterEvent(s);
     autoSave(s);
@@ -2608,6 +2616,13 @@
         addLog(s, '私厨离任', `现金不足，暂停聘请私厨${chef.name}`, `账户余额不足支付季度薪酬 ${fmtMoney(pay)}，已体面解约。`);
         s.privateChef = null;
       }
+    }
+
+    // v5.5 接手打理父母家庭资产的季度稳健生息
+    if (s.parents && s.parents.assetsHandedOver && (s.parents.fatherAlive || s.parents.motherAlive) && (s.origin.familyAssets || 0) >= 10000) {
+      const rate = 0.008 + clamp(((s.stats.intellect || 50) - 45) * 0.00025, 0, 0.012);
+      const gain = roundInt(s.origin.familyAssets * rate);
+      if (gain > 0) s.origin.familyAssets += gain;
     }
 
     // 父母同住照应与摩擦
@@ -6189,6 +6204,139 @@
     autoSave(state); render();
   }
 
+  // v5.5 原生家庭资产知情等级（0未知/1凭学识洞察大概/2父母透露大概/3交由接手打理）
+  function fmtApproxRange(val, spread = 0.28) {
+    const v = Math.max(0, roundInt(val || 0));
+    if (v < 20000) return '数万元以内';
+    const step = v >= 10000000 ? 1000000 : (v >= 1000000 ? 100000 : (v >= 100000 ? 10000 : 5000));
+    const lo = Math.max(step, Math.floor((v * (1 - spread)) / step) * step);
+    const hi = Math.max(lo + step, Math.ceil((v * (1 + spread)) / step) * step);
+    return `约 ${fmtMoneyShort(lo)} ~ ${fmtMoneyShort(hi)}`;
+  }
+
+  function getFamilyAssetDisplay(s) {
+    const real = Math.max(0, roundInt((s && s.origin && s.origin.familyAssets) || 0));
+    const p = (s && s.parents) || {};
+    const reveal = p.assetsHandedOver ? 3 : (typeof p.assetReveal === 'number' ? p.assetReveal : 0);
+    if (reveal >= 3) {
+      return { level: 3, badge: '已接手打理', tone: 'badge-success', short: `${fmtMoneyShort(real)}（已接手）`, text: fmtMoney(real), desc: '父母已将家庭资产交由你打理，每季按你的学识理财稳健生息，也可按需支取。' };
+    }
+    if (reveal === 2) {
+      const rng = fmtApproxRange(real, 0.14);
+      return { level: 2, badge: '父母透露大概', tone: 'badge-primary', short: rng, text: rng, desc: '父母向你透露了大致家底范围（具体账目仍由二老自行保管）。' };
+    }
+    if (reveal === 1) {
+      const rng = fmtApproxRange(real, 0.28);
+      return { level: 1, badge: '洞察估算大概', tone: 'badge-warning', short: rng, text: rng, desc: '你凭学识智力与日常观察推算出家里的大概区间，并非精确数字。' };
+    }
+    return { level: 0, badge: '家底保密', tone: 'badge-muted', short: `暂未透露（${s && s.origin ? s.origin.label : '普通家庭'}）`, text: `🔒 父母暂未透露（印象：${s && s.origin ? s.origin.label : '普通家庭'}）`, desc: '父母尚未向你交底。满12岁可凭学识/智力/情商观察洞察大概，满18岁可向父母打听，满24岁可请求接手打理。' };
+  }
+
+  function getProbeAssetsRate(s) {
+    const iq = (s.stats && s.stats.intellect) || 40;
+    const eq = (s.stats && s.stats.eq) || 40;
+    const deg = (s.education && s.education.degreeRank) || 0;
+    return clamp(Math.round(22 + (iq - 40) * 0.65 + (eq - 40) * 0.65 + deg * 2.5), 18, 92);
+  }
+
+  function getAskAssetsRate(s) {
+    const comp = getParentComplianceRate(s);
+    const ageBonus = s.age >= 26 ? 10 : (s.age >= 22 ? 5 : 0);
+    return clamp(Math.round(comp * 0.85 + ageBonus), 15, 92);
+  }
+
+  function getManageAssetsRate(s) {
+    const comp = getParentComplianceRate(s);
+    const iq = (s.stats && s.stats.intellect) || 40;
+    const eq = (s.stats && s.stats.eq) || 40;
+    const maxPAge = Math.max(s.parents.fatherAlive ? s.parents.fatherAge : 0, s.parents.motherAlive ? s.parents.motherAge : 0);
+    const elderBoost = maxPAge >= 65 ? 24 : (maxPAge >= 58 ? 14 : 0);
+    const skillMod = Math.round((iq - 55) * 0.3 + (eq - 55) * 0.3);
+    return clamp(Math.round(comp * 0.65 + elderBoost + skillMod), 12, 92);
+  }
+
+  function probeFamilyAssets() {
+    if (!state.parents.fatherAlive && !state.parents.motherAlive) return;
+    if (state.age < 12) return showToast('满12岁后才具备观察洞察家底的认知能力', 'warning');
+    if ((state.parents.assetReveal || 0) >= 1) return showToast('你已经大致摸清家里家底区间啦！', 'warning');
+    const curQ = state.age * 4 + state.quarter;
+    if (state.flags.assetProbeQ === curQ) return showToast('本季度已观察推测过，提升智力/情商下季再试试', 'warning');
+    if (!spendQuarterAP(state, 1, '观察洞察家底')) return;
+    state.flags.assetProbeQ = curQ;
+    const rate = getProbeAssetsRate(state);
+    if (Math.random() * 100 < rate) {
+      state.parents.assetReveal = Math.max(state.parents.assetReveal || 0, 1);
+      const disp = getFamilyAssetDisplay(state);
+      addLog(state, '洞察家底', `凭学识与情商看穿家里大概情况（成功率${rate}%）`, `通过日常开销、房产与父母言谈，你推算出家里家底 ${disp.text}（仅大概区间）。`);
+      showToast(`🔍 洞察成功（${rate}%）！推测家里家底 ${disp.text}`, 'success');
+    } else {
+      showToast(`🔍 父母把账目藏得很严实（成功率${rate}%），暂时没看出眉目，提升学识/智力/情商后再来！`, 'warning');
+    }
+    autoSave(state); render();
+  }
+
+  function askParentsAssets() {
+    if (!state.parents.fatherAlive && !state.parents.motherAlive) return;
+    if (state.age < 18) return showToast('满18岁成年后才好向父母打听家底', 'warning');
+    if ((state.parents.assetReveal || 0) >= 2) return showToast('父母已经向你透露过家里大致情况了！', 'warning');
+    const curQ = state.age * 4 + state.quarter;
+    if (state.flags.assetAskQ === curQ) return showToast('本季度刚问过，老追着问父母会反感哦', 'warning');
+    if (!spendQuarterAP(state, 1, '向父母打听家底')) return;
+    state.flags.assetAskQ = curQ;
+    const rate = getAskAssetsRate(state);
+    if (Math.random() * 100 < rate) {
+      state.parents.assetReveal = Math.max(state.parents.assetReveal || 0, 2);
+      state.parents.relation = clamp(state.parents.relation + 3, 0, 100);
+      const disp = getFamilyAssetDisplay(state);
+      addLog(state, '家庭沟通', `父母敞开心扉透露大致家底（成功率${rate}%）`, `父母跟你交了个大概的底：家里目前家底 ${disp.text}，嘱咐你心里有数、踏实奋斗。`);
+      showToast(`💬 父母愿意透露了（${rate}%）！家里大概有 ${disp.text}`, 'success');
+    } else {
+      state.parents.relation = clamp(state.parents.relation - 1, 0, 100);
+      const refuse = getParentRefusalLine(state, 'assets');
+      addLog(state, '家庭沟通', `向父母打听家底未果（成功率${rate}%）`, `父母暂时不愿细说：${refuse}`);
+      showToast(`😅 父母没松口（${rate}%）：怕你眼高手低，暂时不愿透露！`, 'warning');
+    }
+    autoSave(state); render();
+  }
+
+  function requestManageFamilyAssets() {
+    if (!state.parents.fatherAlive && !state.parents.motherAlive) return;
+    if (state.age < 24) return showToast('需满24岁步入社会后才可请求接手打理家庭资产', 'warning');
+    if (state.parents.assetsHandedOver) return showToast('你已经接手打理家庭资产了！', 'warning');
+    const curQ = state.age * 4 + state.quarter;
+    if (state.flags.assetManageQ === curQ) return showToast('本季度已提过接手请求，下季再沟通吧', 'warning');
+    if (!spendQuarterAP(state, 1, '请求接手家庭资产')) return;
+    state.flags.assetManageQ = curQ;
+    const rate = getManageAssetsRate(state);
+    if (Math.random() * 100 < rate) {
+      state.parents.assetsHandedOver = true;
+      state.parents.assetReveal = 3;
+      state.parents.relation = clamp(state.parents.relation + 6, 0, 100);
+      addLog(state, '家业交接', `父母同意将家庭资产交由你接手打理（成功率${rate}%）`, `二老把存折与家底全权托付给你：精确余额 ${fmtMoney(state.origin.familyAssets || 0)}！`);
+      showToast(`🤝 父母同意交由你接手打理（${rate}%）！家底精确余额 ${fmtMoneyShort(state.origin.familyAssets || 0)}`, 'success');
+    } else {
+      addLog(state, '家庭沟通', `请求接手家庭资产被婉拒（成功率${rate}%）`, '二老觉得自己还能管账，等亲密度更高、父母更年迈或你更稳重后再谈吧。');
+      showToast(`😅 父母暂不同意交出掌管权（${rate}%）：「养老钱还是自己攥着踏实！」`, 'warning');
+    }
+    autoSave(state); render();
+  }
+
+  function withdrawFamilyAssets() {
+    if (!state.parents.assetsHandedOver) return showToast('需先获得父母同意接手打理后才可支取', 'warning');
+    const curQ = state.age * 4 + state.quarter;
+    if (state.flags.assetWithdrawQ === curQ) return showToast('本季度已从家庭资产支取过资金，下季再来', 'warning');
+    const avail = Math.max(0, roundInt(state.origin.familyAssets || 0));
+    if (avail < 10000) return showToast('家庭资产余额不足¥1万，留给父母当应急养老钱吧', 'warning');
+    const amt = roundInt(avail * 0.25);
+    state.flags.assetWithdrawQ = curQ;
+    state.origin.familyAssets = Math.max(0, avail - amt);
+    state.finance.cash += amt;
+    state.parents.relation = clamp(state.parents.relation - 2, 0, 100);
+    addLog(state, '动用家底', `从接手的家庭资产支取 ${fmtMoney(amt)}`, `用于个人事业/置业周转，家庭资产剩余 ${fmtMoney(state.origin.familyAssets)}。`);
+    showToast(`💸 已支取 ${fmtMoneyShort(amt)} 至个人现金（余 ${fmtMoneyShort(state.origin.familyAssets)}）`, 'success');
+    autoSave(state); render();
+  }
+
   function visitParents(giveMoney) {
     if (!state.parents.fatherAlive && !state.parents.motherAlive) return;
     if (giveMoney) {
@@ -6875,11 +7023,25 @@
                 <span class="badge ${d.origin.key === 'tycoon' ? 'badge-warning' : (d.origin.key === 'poor' ? 'badge-muted' : 'badge-primary')}">${d.origin.label} · ${d.origin.badge}</span>
               </div>
               <p class="text-xs muted leading-relaxed" style="margin:0;">${d.origin.desc}</p>
-              <div class="grid grid-2 gap-1 text-xs">
-                <div><span class="muted">父亲：</span>${d.fatherJob} ${d.fatherTrait ? `<span class="badge badge-muted" style="font-size:10px;padding:0 5px;">${d.fatherTrait.name}</span>` : ''}</div>
-                <div><span class="muted">母亲：</span>${d.motherJob} ${d.motherTrait ? `<span class="badge badge-muted" style="font-size:10px;padding:0 5px;">${d.motherTrait.name}</span>` : ''}</div>
-                <div class="tabular"><span class="muted">年收入：</span><strong>${fmtMoney(d.familyAnnualIncome)}</strong></div>
-                <div class="tabular"><span class="muted">家庭底蕴：</span><strong>${fmtMoney(d.familyAssets)}</strong></div>
+              <div class="grid grid-2 gap-1.5 text-xs">
+                <div class="subtle-box px-2 py-1.5" style="background:var(--card);">
+                  <div><span class="muted">父亲：</span><strong>${d.fatherJob}</strong></div>
+                  <div class="mt-0.5 flex flex-wrap items-center gap-1">
+                    ${d.fatherTrait ? `<span class="badge badge-muted" style="font-size:10px;padding:0 5px;">${d.fatherTrait.name}</span>` : ''}
+                    <span class="muted tabular">年入约 ${fmtMoneyShort(d.fatherAnnualIncome || roundInt(d.familyAnnualIncome * 0.5))}</span>
+                  </div>
+                </div>
+                <div class="subtle-box px-2 py-1.5" style="background:var(--card);">
+                  <div><span class="muted">母亲：</span><strong>${d.motherJob}</strong></div>
+                  <div class="mt-0.5 flex flex-wrap items-center gap-1">
+                    ${d.motherTrait ? `<span class="badge badge-muted" style="font-size:10px;padding:0 5px;">${d.motherTrait.name}</span>` : ''}
+                    <span class="muted tabular">年入约 ${fmtMoneyShort(d.motherAnnualIncome || roundInt(d.familyAnnualIncome * 0.5))}</span>
+                  </div>
+                </div>
+              </div>
+              <div class="divider-t flex flex-wrap items-center justify-between gap-2 text-xs" style="padding-top:6px;">
+                <span class="tabular"><span class="muted">家庭合计年入：</span><strong>${fmtMoneyShort(d.familyAnnualIncome)}</strong></span>
+                <span class="muted">🏦 家庭资产：<strong>🔒 成长后洞察或看父母透露</strong></span>
               </div>
               ${d.parentingStyle ? `
                 <div class="divider-t text-xs" style="padding-top:6px;">
@@ -7301,7 +7463,7 @@
         tag: eLeft > 0 ? `⚡剩${eLeft}点精力` : '下季回满', tone: eLeft > 0 ? 'badge-success' : 'badge-muted', tab: 'shop', sub: 'daily'
       });
       items.push({
-        icon: '🏡', title: '原生家庭与家底（父母承担开销）', desc: `${s.city.name}·${s.origin.label} · 父母家底 ${fmtMoneyShort(s.origin.familyAssets)}`,
+        icon: '🏡', title: '原生家庭与家底（父母承担开销）', desc: `${s.city.name}·${s.origin.label} · 家庭资产：${getFamilyAssetDisplay(s).short}`,
         tag: `亲密 ${s.parents.relation}`, tone: 'badge-primary', tab: 'family', sub: ''
       });
       items.push({
@@ -7330,7 +7492,7 @@
       });
       items.push({
         icon: '👥', title: s.age >= 6 ? '家庭与人际关系表（6岁起解锁）' : '原生家庭与家底',
-        desc: `父母家底 ${fmtMoneyShort(s.origin.familyAssets)} · 影响零花钱与未来托举`,
+        desc: `家庭资产：${getFamilyAssetDisplay(s).short} · 可在家庭页洞察或沟通`,
         tag: `父母亲密 ${s.parents.relation}`, tone: 'badge-primary', tab: 'family', sub: ''
       });
       items.push({
@@ -8602,7 +8764,6 @@
                 <strong class="text-sm">🏡 原生家庭 · ${s.origin.label}</strong>
                 <span class="badge badge-muted">亲密 ${s.parents.relation}</span>
                 <span class="badge ${s.parents.health >= 65 ? 'badge-success' : (s.parents.health >= 40 ? 'badge-warning' : 'badge-error')}">健康 ${s.parents.health || 75}</span>
-                <span class="badge badge-primary tabular">资产 ${fmtMoneyShort(s.origin.familyAssets || 0)}</span>
                 ${s.parents.livingWith ? '<span class="badge badge-success">已同住</span>' : ''}
                 ${anyParent && maxPAge >= 60 ? `<span class="badge ${compRate >= 65 ? 'badge-success' : (compRate >= 45 ? 'badge-warning' : 'badge-error')}">老年听劝率 ${compRate}%</span>` : ''}
               </div>
@@ -8666,6 +8827,40 @@
             </div>
           ` : ''}
         </div>
+
+        ${anyParent ? (() => {
+          const fa = getFamilyAssetDisplay(s);
+          const fInc = s.origin.fatherAnnualIncome || roundInt((s.origin.annualIncome || 0) * 0.5);
+          const mInc = s.origin.motherAnnualIncome || Math.max(0, (s.origin.annualIncome || 0) - fInc);
+          const probeP = getProbeAssetsRate(s);
+          const askP = getAskAssetsRate(s);
+          const manageP = getManageAssetsRate(s);
+          return `
+            <div class="card p-4 space-y-2.5 text-xs">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <strong class="text-sm">🏦 原生家庭资产与家底</strong>
+                  <span class="badge ${fa.tone}">${fa.badge}</span>
+                </div>
+                <strong class="text-sm tabular text-primary">${fa.text}</strong>
+              </div>
+              <div class="grid grid-2 gap-2">
+                <div class="subtle-box px-2.5 py-1.5 tabular">
+                  <span class="muted">父亲年入估算：</span><strong>${s.parents.fatherAlive ? fmtMoneyShort(fInc) : '—'}</strong>
+                </div>
+                <div class="subtle-box px-2.5 py-1.5 tabular">
+                  <span class="muted">母亲年入估算：</span><strong>${s.parents.motherAlive ? fmtMoneyShort(mInc) : '—'}</strong>
+                </div>
+              </div>
+              <div class="muted leading-relaxed">${fa.desc}</div>
+              <div class="flex flex-wrap gap-1.5">
+                ${fa.level < 1 ? `<button onclick="window.LIFE.probeFamilyAssets()" ${s.age < 12 ? 'disabled' : ''} class="btn btn-ghost btn-xs">${s.age < 12 ? '🔍 满12岁可洞察家底' : `🔍 凭学识/智力/情商洞察大概(${probeP}%·⚡-1)`}</button>` : ''}
+                ${fa.level < 2 ? `<button onclick="window.LIFE.askParentsAssets()" ${s.age < 18 ? 'disabled' : ''} class="btn btn-ghost btn-xs">${s.age < 18 ? '💬 满18岁可向父母打听' : `💬 向父母打听家底(${askP}%·⚡-1)`}</button>` : ''}
+                ${!s.parents.assetsHandedOver ? `<button onclick="window.LIFE.requestManageFamilyAssets()" ${s.age < 24 ? 'disabled' : ''} class="btn btn-primary btn-xs">${s.age < 24 ? '🤝 满24岁可请求接手' : `🤝 请求接手打理(${manageP}%·⚡-1)`}</button>` : `<button onclick="window.LIFE.withdrawFamilyAssets()" class="btn btn-primary btn-xs">💸 支取25%用于个人周转</button>`}
+              </div>
+            </div>
+          `;
+        })() : ''}
 
         ${s.age < 18 ? `
           <div class="card p-5 text-center space-y-2"><div class="text-2xl">🌸</div><div class="font-bold">满 18 岁解锁恋爱与相亲广场</div><div class="text-xs muted">先好好读书长身体，好缘分在大学和成人世界等你！</div></div>
@@ -9492,7 +9687,7 @@
     refreshMatch: refreshMatchCandidates, pursue: pursueCandidate, partnerInteract, visitParents,
     setChildStyle: setChildEduStyle, accompanyChild, helpChildHouse,
     openSaveModal, saveToSlot, loadFromSlot, deleteSlot, copySaveCode, importSaveCode, exportJsonFile, importJsonFile, interactRelation,
-    resignJob, toggleParentsLiveIn, adviseParents, hireNanny, fireNanny, hireChef, fireChef, hairCare: hairCareAction, openIncidentModal, toggleAnnualPace,
+    resignJob, toggleParentsLiveIn, adviseParents, probeFamilyAssets, askParentsAssets, requestManageFamilyAssets, withdrawFamilyAssets, hireNanny, fireNanny, hireChef, fireChef, hairCare: hairCareAction, openIncidentModal, toggleAnnualPace,
     openCareerModal, openYearSummary: openYearSummaryModal, closeModal, switchCareer,
     __debugState: () => state
   };
