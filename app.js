@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = 'v5.5.0';
+  const APP_VERSION = 'v5.5.1';
   const AUTO_SAVE_KEY = 'renjian100_autosave_v2';
   const SLOTS_KEY = 'renjian100_slots_v2';
   const HOF_KEY = 'renjian100_hof_v2';
@@ -2951,12 +2951,16 @@
     const g = Math.random() < 0.5 ? '男' : '女';
     const pInt = s.romance.partner ? (['elite', 'rich'].includes(s.romance.partner.familyKey) ? 68 : 58) : 55;
     const baseInt = clamp(Math.round(s.stats.intellect * 0.45 + pInt * 0.3 + randInt(12, 30)), 32, 92);
+    const pool = g === '男' ? MALE_NAMES : FEMALE_NAMES;
+    const usedNames = new Set([s.name, ...(s.children || []).map(x => x.name)]);
+    let cName = s.name[0] + pick(pool);
+    for (let tries = 0; tries < 8 && usedNames.has(cName); tries++) cName = s.name[0] + pick(pool);
     return {
-      id: uid(), name: s.name[0] + pick(g === '男' ? MALE_NAMES : FEMALE_NAMES), gender: g, age: 0,
+      id: uid(), name: cName, gender: g, age: 0,
       health: randInt(74, 96), intellect: baseInt,
       talent: pick(['数理敏感', '艺术灵气', '表达达人', '运动健将', '情绪稳定', '好奇宝宝', '动手奇才']),
       happiness: randInt(75, 95), bond: clamp(78 + (hasTalent(s, 'family_warmth') ? 8 : 0), 60, 98),
-      eduLevel: isTwin ? '双胞胎新生儿' : '新生儿', eduStyle: 'normal',
+      eduLevel: isTwin ? '双胞胎新生儿' : '新生儿', eduStyle: 'normal', direction: '天真活泼', careerBonus: 1,
       careerTitle: '', annualIncome: 0, married: false, hasGrandchild: false, quarterlyCost: 0, helpedHouse: false
     };
   }
@@ -7428,8 +7432,6 @@
             })() : ''}
           </div>
 
-          ${renderTopStageStrip(s)}
-
           <!-- 桌面端顶部标签 -->
           <div class="desktop-tabs">
             ${tabs.map(t => `
@@ -7441,7 +7443,10 @@
           </div>
         </header>
 
-        <main>${body}</main>
+        <main id="main-content" class="space-y-4">
+          ${body}
+          ${s.tab === 'main' ? renderTopStageStrip(s) : ''}
+        </main>
       </div>
     `;
   }
@@ -9453,10 +9458,13 @@
     root.innerHTML = `
       <div class="modal-backdrop" onclick="if(event.target===this) window.LIFE.closeModal()">
         <div class="modal-box year-modal space-y-3 fade-in">
-          <div class="text-center space-y-1 divider-b" style="padding-bottom:10px;">
-            <span class="badge badge-primary">${yr.year} 年收官账本</span>
-            <h2 class="text-xl font-extrabold" style="margin:4px 0 2px;">第 ${yr.age} 岁 · 年度总结</h2>
-            <div class="text-xs muted">这一年的账，这一年的成长与心情</div>
+          <div class="modal-head divider-b" style="padding-bottom:10px;align-items:flex-start;">
+            <div>
+              <span class="badge badge-primary">${yr.year} 年收官账本</span>
+              <h2 class="text-xl font-extrabold" style="margin:4px 0 2px;">第 ${yr.age} 岁 · 年度总结</h2>
+              <div class="text-xs muted">这一年的账，这一年的成长与心情</div>
+            </div>
+            <button onclick="window.LIFE.closeModal()" class="btn btn-ghost btn-xs shrink-0">✕ 关闭</button>
           </div>
 
           <!-- 全年收支与资产明细 -->
@@ -9656,7 +9664,18 @@
     },
     confirmRestart,
     restartFresh: () => { state = null; draftBirth = generateDraftBirth(); rerollCount = 0; render(); },
-    setTab: (id) => { if (state) { state.tab = id; window.scrollTo(0, 0); render(); } },
+    setTab: (id) => {
+      if (!state) return;
+      state.tab = id;
+      render();
+      if (id !== 'main' && typeof window !== 'undefined' && window.innerWidth && window.innerWidth < 768) {
+        const m = document.getElementById('main-content');
+        if (m && typeof m.scrollIntoView === 'function') m.scrollIntoView({ behavior: 'auto', block: 'start' });
+        else window.scrollTo(0, 0);
+      } else {
+        window.scrollTo(0, 0);
+      }
+    },
     setFinanceSub: (id) => { if (state) { state.financeSubTab = id; render(); } },
     setShopSub: (id) => { if (state) { state.shopSubTab = id; render(); } },
     setChronicleSub: (id) => { if (state) { state.chronicleSubTab = id; render(); } },
@@ -9672,8 +9691,14 @@
       if (tab === 'finance' && sub) state.financeSubTab = sub;
       if (tab === 'shop' && sub) state.shopSubTab = sub;
       if (tab === 'chronicle' && sub) state.chronicleSubTab = sub;
-      window.scrollTo(0, 0);
       render();
+      if (tab !== 'main' && typeof window !== 'undefined' && window.innerWidth && window.innerWidth < 768) {
+        const m = document.getElementById('main-content');
+        if (m && typeof m.scrollIntoView === 'function') m.scrollIntoView({ behavior: 'auto', block: 'start' });
+        else window.scrollTo(0, 0);
+      } else {
+        window.scrollTo(0, 0);
+      }
     },
     choose: (idx) => executeChoice(idx),
     fastForwardYear,
