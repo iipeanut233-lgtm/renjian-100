@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = 'v5.1.0';
+  const APP_VERSION = 'v5.2.0';
   const AUTO_SAVE_KEY = 'renjian100_autosave_v2';
   const SLOTS_KEY = 'renjian100_slots_v2';
   const HOF_KEY = 'renjian100_hof_v2';
@@ -1381,7 +1381,14 @@
     const en = typeof s.stats.energy === 'number' ? s.stats.energy : 75;
 
     let st;
-    if ((recent === 'relax' && recentRem > 0) || (s.career && s.career.isRetired)) {
+    if (s.career && s.career.semiRetired && !s.career.isRetired) {
+      st = {
+        mode: 'semi_retired', label: '半退休状态', subTag: '顾问悠闲', icon: '🍵', tone: 'badge-success', energyDelta: 7,
+        durationText: `自在半退（已 ${s.flags.statusQuarters || 1} 季）`,
+        effectTag: '精力+7/季 · 衰老减半 · 保留55%薪资',
+        desc: '告别高强度内卷转为顾问/兼职节奏，精力健康回血，支持「一年制」轻快推进'
+      };
+    } else if ((recent === 'relax' && recentRem > 0) || (s.career && s.career.isRetired)) {
       const rem = (s.career && s.career.isRetired) ? 0 : recentRem;
       st = {
         mode: 'relax', label: '放松休养', subTag: '惬意回血', icon: '🌿', tone: 'badge-success', energyDelta: 9,
@@ -2451,30 +2458,90 @@
       }
     }
 
-    // 父母衰老与继承
+    // 父母随机疾病、衰老与离世（50+即有随机疾病，58+随健康与年龄存在随机离世概率）
     if (s.parents.fatherAlive) s.parents.fatherAge += 1;
     if (s.parents.motherAlive) s.parents.motherAge += 1;
-    if ((s.parents.fatherAlive || s.parents.motherAlive) && Math.max(s.parents.fatherAge, s.parents.motherAge) >= 68) {
-      s.parents.health = clamp(s.parents.health - randInt(2, 6), 0, 100);
-      if (s.parents.fatherAlive && (s.parents.fatherAge >= 92 || (s.parents.fatherAge >= 74 && Math.random() < (s.parents.fatherAge - 70) * 0.015))) {
-        s.parents.fatherAlive = false;
-        s.stats.mood = clamp(s.stats.mood - 12, 0, 100);
-        addLog(s, '亲情', `父亲因病离世（享年${s.parents.fatherAge}岁）`, '子欲养而亲不待，你强忍悲痛操办了父亲后事。');
+    const maxPAge = Math.max(s.parents.fatherAlive ? s.parents.fatherAge : 0, s.parents.motherAlive ? s.parents.motherAge : 0);
+    if ((s.parents.fatherAlive || s.parents.motherAlive) && maxPAge >= 50) {
+      const pDecay = maxPAge >= 75 ? randInt(3, 6) : (maxPAge >= 62 ? randInt(1, 4) : (Math.random() < 0.4 ? 1 : 0));
+      s.parents.health = clamp((s.parents.health || 75) - pDecay, 5, 100);
+      // 随机父母突发疾病住院
+      if (Math.random() < (maxPAge >= 68 ? 0.12 : 0.05)) {
+        const medFee = roundInt(rand(6000, 28000));
+        const famPay = Math.min(s.origin.familyAssets || 0, roundInt(medFee * 0.6));
+        s.origin.familyAssets = Math.max(0, (s.origin.familyAssets || 0) - famPay);
+        const selfPay = s.age >= 18 ? Math.min(Math.max(0, s.finance.cash), medFee - famPay) : 0;
+        if (selfPay > 0) s.finance.cash -= selfPay;
+        s.parents.health = clamp(s.parents.health - randInt(5, 11), 5, 100);
+        addLog(s, '家庭疾病', '父母突发疾病住院治疗', `二老身体亮红灯住院调养，家庭合计支出 ${fmtMoney(famPay + selfPay)}，记得常探望。`, `父母健康- · 支出${fmtMoneyShort(famPay + selfPay)}`);
       }
-      if (s.parents.motherAlive && (s.parents.motherAge >= 94 || (s.parents.motherAge >= 75 && Math.random() < (s.parents.motherAge - 71) * 0.014))) {
+      const pHealthFactor = s.parents.health < 35 ? 0.045 : (s.parents.health < 55 ? 0.015 : 0);
+      const fDeathProb = s.parents.fatherAge >= 92 ? 0.65 : (s.parents.fatherAge >= 58 ? Math.max(0.004, (s.parents.fatherAge - 58) * 0.0045 + pHealthFactor) : 0);
+      const mDeathProb = s.parents.motherAge >= 94 ? 0.65 : (s.parents.motherAge >= 58 ? Math.max(0.003, (s.parents.motherAge - 58) * 0.004 + pHealthFactor) : 0);
+      if (s.parents.fatherAlive && Math.random() < fDeathProb) {
+        s.parents.fatherAlive = false;
+        s.stats.mood = clamp(s.stats.mood - 12, 0, STAT_CAPS.mood);
+        addLog(s, '生离死别', `父亲因病离世（享年${s.parents.fatherAge}岁）`, '子欲养而亲不待，你强忍悲痛操办了父亲后事。');
+      }
+      if (s.parents.motherAlive && Math.random() < mDeathProb) {
         s.parents.motherAlive = false;
-        s.stats.mood = clamp(s.stats.mood - 12, 0, 100);
-        addLog(s, '亲情', `母亲安详辞世（享年${s.parents.motherAge}岁）`, '母亲永远离开了你，留给你一生最温暖的记忆。');
+        s.stats.mood = clamp(s.stats.mood - 12, 0, STAT_CAPS.mood);
+        addLog(s, '生离死别', `母亲安详辞世（享年${s.parents.motherAge}岁）`, '母亲永远离开了你，留给你一生最温暖的记忆。');
       }
       if (!s.parents.fatherAlive && !s.parents.motherAlive && !s.parents.inherited) {
         s.parents.inherited = true;
-        const inherit = roundInt(s.origin.familyAssets * rand(0.45, 0.85));
+        const inherit = roundInt((s.origin.familyAssets || 0) * rand(0.45, 0.85));
         s.finance.cash += inherit;
         addLog(s, '继承', `继承父母遗产 ${fmtMoney(inherit)}`, '父母省吃俭用留下的房产与积蓄全部交到了你手上。');
       }
     }
 
-    if (s.romance.partner) s.romance.partner.age += 1;
+    // 伴侣随机疾病与生死演化（40+偶发疾病，55+存在随机离世概率）
+    if (s.romance.partner) {
+      const p = s.romance.partner;
+      p.age += 1;
+      if (typeof p.health !== 'number') p.health = 82;
+      if (p.age >= 40 && Math.random() < (p.age >= 60 ? 0.11 : 0.04)) {
+        const fee = roundInt(rand(4000, 22000));
+        if (s.finance.cash >= fee) s.finance.cash -= fee;
+        p.health = clamp(p.health - randInt(5, 12), 5, 100);
+        p.affection = clamp(p.affection + 4, 0, 100);
+        addLog(s, '伴侣健康', `伴侣${p.name}生病住院调养`, `你悉心照料并支付医疗费 ${fmtMoney(fee)}，感情更深但对方身体有所损耗。`);
+      }
+      if (p.age >= 55) {
+        p.health = clamp(p.health - randInt(1, 3), 0, 100);
+        const pMort = p.age >= 90 ? 0.5 : Math.max(0.003, (p.age - 55) * 0.004 + (p.health < 35 ? 0.05 : 0));
+        if (p.health <= 0 || Math.random() < pMort) {
+          s.romance.status = 'widowed';
+          s.stats.mood = clamp(s.stats.mood - 20, 0, STAT_CAPS.mood);
+          addLog(s, '生离死别', `伴侣${p.name}因病离世（享年${p.age}岁）`, `相伴走过${Math.max(1, Math.floor((s.romance.marriedQuarters || 4) / 4))}载春秋，${p.name}永远留在你的记忆里。`);
+          s.romance.partner = null;
+        }
+      }
+    }
+
+    // 自己随机疾病与自然寿命风险（非固定活到100岁）
+    if (s.age >= 18) {
+      const semiFactor = (s.career && s.career.semiRetired) ? 0.55 : 1.0;
+      const illProb = ((s.age >= 60 ? 0.11 : (s.age >= 40 ? 0.055 : 0.025)) + (s.stats.health < 45 ? 0.06 : 0)) * semiFactor;
+      if (Math.random() < illProb) {
+        const severe = s.age >= 48 && Math.random() < 0.25;
+        const cost = severe ? roundInt(rand(18000, 75000)) : roundInt(rand(2500, 12000));
+        if (s.finance.cash >= cost) s.finance.cash -= cost;
+        const hLoss = severe ? randInt(10, 18) : randInt(4, 8);
+        s.stats.health = clamp(s.stats.health - hLoss, severe ? 0 : 5, STAT_CAPS.health);
+        s.stats.mood = clamp(s.stats.mood - (severe ? 8 : 3), 0, STAT_CAPS.mood);
+        addLog(s, severe ? '重疾预警' : '突发疾病', severe ? '突发重疾入院抢救' : '身体不适就医调理',
+          severe ? `突如其来的重病让你在鬼门关走了一遭，医疗费 ${fmtMoney(cost)}，健康大跌！` : `劳累引发急病就医花费 ${fmtMoney(cost)}，医生叮嘱注意作息。`,
+          `健康-${hLoss} · -${fmtMoneyShort(cost)}`);
+      }
+      if (s.age >= 62) {
+        const mortProb = Math.max(0, (s.age - 62) * 0.0038 + (s.stats.health < 35 ? 0.055 : (s.stats.health < 55 ? 0.015 : 0))) * (hasItem(s, 'elder_vip') ? 0.65 : 1.0) * semiFactor;
+        if (Math.random() < mortProb) {
+          s.stats.health = 0;
+        }
+      }
+    }
 
     if (s.career.hasJob && !s.career.isRetired) {
       s.career.yearsWorked += 1;
@@ -2483,11 +2550,26 @@
       }
     }
 
-    // 子女成长与升学成家
+    // 子女成长、随机疾病与升学成家
     const schoolBonus = getSchoolHouseBonus(s);
     const partnerEduBoost = (s.romance.partner && s.romance.partner.support >= 72) ? 1 : 0;
-    for (const c of s.children) {
+    for (let ci = s.children.length - 1; ci >= 0; ci--) {
+      const c = s.children[ci];
       c.age += 1;
+      // 孩子随机生病/极低概率重大健康意外
+      if (Math.random() < 0.055) {
+        const fee = roundInt(rand(1500, 9000));
+        if (s.finance.cash >= fee) s.finance.cash -= fee;
+        c.health = clamp((c.health || 80) - randInt(4, 10), 10, 100);
+        addLog(s, '子女健康', `${c.name}突发疾病就医`, `带${c.name}去医院检查治疗花费 ${fmtMoney(fee)}，虚惊一场。`);
+      } else if (c.health < 35 && Math.random() < 0.008) {
+        s.children.splice(ci, 1);
+        s.stats.mood = clamp(s.stats.mood - 25, 0, STAT_CAPS.mood);
+        addLog(s, '生离死别', `痛失爱子/爱女「${c.name}」`, `命运无常，${c.name}因重疾不幸早逝（${c.age}岁），成为你一生难以磨灭的伤痛。`);
+        continue;
+      } else {
+        c.health = clamp((c.health || 80) + 1, 10, 100);
+      }
       const eduGain = (c.eduStyle === 'elite' ? randInt(4, 7) : (c.eduStyle === 'cram' ? randInt(2, 5) : randInt(1, 3))) + partnerEduBoost;
       const moodShift = c.eduStyle === 'elite' ? -1 : (c.eduStyle === 'normal' ? 2 : 0);
       if (c.age <= 18) {
@@ -2964,6 +3046,71 @@
           }
         ]
       };
+    }
+
+    // 8.5) 45岁 / 50岁 中年节奏与半退休抉择（可开启一年制加速）
+    if ((s.age === 45 && s.quarter === 1 && !s.flags.midlifeChoice45) || (s.age === 50 && s.quarter === 1 && !s.flags.midlifeChoice50)) {
+      if (!s.career.isRetired && !s.career.semiRetired) {
+        const flagKey = s.age === 45 ? 'midlifeChoice45' : 'midlifeChoice50';
+        const nw = calcNetWorth(s);
+        const canEarlyRetire = nw >= 3000000;
+        return {
+          isMilestone: true,
+          badge: s.age === 45 ? '不惑之后 · 节奏分水岭' : '知天命 · 半退休节点',
+          title: `${s.age}岁了！要不要转入半退休，或开启「一年制」加速？`,
+          desc: `当前净资产 ${fmtMoney(nw)}。步入人生下半场，你可以选择退居二线轻松顾问、继续全力冲刺，或者财富自由提前退休；开启「一年制」后每次决策直接推进一整年（随时可在首页切换回季度制）。`,
+          choices: [
+            {
+              title: '🍵 转入半退休状态（顾问轻松模式）+ 开启一年制', tag: '半退休 · 加速',
+              desc: '减少加班应酬，保留55%薪资/顾问费，衰老与精力消耗减半，并自动开启「一年制」节奏。',
+              preview: '半退休 · 薪资55% · 精力+12 · 健康+5 · 心态+8 · 一年制',
+              run: (st) => {
+                st.flags[flagKey] = true;
+                st.career.semiRetired = true;
+                st.flags.annualPace = true;
+                if (st.career.hasJob && st.career.quarterlySalary > 0) {
+                  st.career.quarterlySalary = roundInt(st.career.quarterlySalary * 0.55);
+                  if (!st.career.title.includes('顾问')) st.career.title = `半退顾问·${st.career.title}`;
+                }
+                addLog(st, '半退休', `${st.age}岁转入半退休状态`, '选择顾问轻松模式并开启一年制加速，把更多时间留给健康与家人。');
+                return { text: '你潇洒转入半退休顾问节奏，压力骤减，游戏已自动开启「一年制」加速！', deltas: applyStatDelta(st, { health: 5, mood: 8, energy: 12 }) };
+              }
+            },
+            {
+              title: '🔥 继续全力冲刺事业巅峰（保持季度精耕）', tag: '事业冲刺',
+              desc: '趁着经验与人脉正值黄金期再拼几年！50岁时若仍在岗还可再次选择半退休。',
+              preview: '薪资+8% · 情商+3 · 心态+3 · 精力-5',
+              run: (st) => {
+                st.flags[flagKey] = true;
+                if (st.career.hasJob && st.career.quarterlySalary > 0) {
+                  st.career.quarterlySalary = roundInt(st.career.quarterlySalary * 1.08);
+                }
+                return { text: '宝刀未老！你决定继续坐镇一线冲刺事业高峰，薪资小幅上调！', deltas: applyStatDelta(st, { eq: 3, mood: 3, energy: -5 }) };
+              }
+            },
+            {
+              title: '🌿 提前财务自由退休 + 开启一年制', tag: '提前退休',
+              desc: '净资产满300万即可彻底告别职场，靠理财、房租与企业分红享受自由人生！',
+              preview: '提前退休 · 健康+8 · 心态+12 · 一年制',
+              disabled: !canEarlyRetire, disabledTip: '需净资产 ≥ ¥300万',
+              run: (st) => {
+                st.flags[flagKey] = true;
+                st.flags.retireOffered = true;
+                st.career.isRetired = true;
+                st.career.semiRetired = false;
+                st.career.hasJob = false;
+                st.stage = 'retired';
+                st.career.quarterlyPension = roundInt(computeQuarterlyPension(st) * 0.65);
+                st.career.title = '财务自由提前退休';
+                st.flags.annualPace = true;
+                addLog(st, '提前退休', `${st.age}岁实现财务自由提前退休`, `净资产达 ${fmtMoney(calcNetWorth(st))}，告别职场开启一年制悠闲人生！`);
+                return { text: '恭喜实现提前退休！告别打卡上班，已为你开启「一年制」加速！', deltas: applyStatDelta(st, { health: 8, mood: 12, energy: 15 }) };
+              }
+            }
+          ]
+        };
+      }
+      s.flags[s.age === 45 ? 'midlifeChoice45' : 'midlifeChoice50'] = true;
     }
 
     // 9) 60岁Q1 退休抉择
@@ -4229,8 +4376,8 @@
   // 8. 核心推进控制（含全阶段随机意外/事故/奇遇引擎）
   // =========================================================================
   function rollQuarterIncident(s) {
-    // 约 38% 概率触发当季随机意外（有好有坏，随年龄、体态、颜值与资产动态触发）
-    if (Math.random() > 0.38) return null;
+    // 约 45% 概率触发当季随机意外（含职场/家庭/健康/奇遇，有好有坏，随年龄、体态、颜值与资产动态触发）
+    if (Math.random() > 0.45) return null;
     ensureV22State(s);
     const pool = [];
     const b = s.body || { height: 170, weight: 65, looks: 65, fitScore: 50 };
@@ -4307,8 +4454,28 @@
           { good: false, tag: '创业大事', title: '供应链断货+客诉公关风波', text: '上游供应商临时掉链子引发一批差评，你连夜飞去工厂盯产并赔付安抚客户。', apply: (st) => { const v = pick(st.finance.ventures); const cost = roundInt(Math.min(180000, Math.max(12000, v.valuation * 0.05))); st.finance.cash -= cost; st.stats.health = clamp(st.stats.health - 4, 0, 100); return `赔付-${fmtMoneyShort(cost)} · 健康-4`; } }
         );
       }
+      if (s.career && s.career.hasJob && !s.career.isRetired && s.career.trackId !== 'freelance') {
+        pool.push(
+          { good: false, tag: '职场变故', title: '公司架构调整：突遭裁员（获 N+1 赔偿）', text: 'HR 突然约谈通知业务线收缩，你拿到一笔 N+1 离职补偿，现在可以重新求职或直接转轨创业！', apply: (st) => { const comp = roundInt(st.career.quarterlySalary * rand(1.2, 2.4)); st.finance.cash += comp; st.career.hasJob = false; st.career.trackId = 'freelance'; st.career.title = '待业 / 自由职业'; st.career.quarterlySalary = 0; st.stats.mood = clamp(st.stats.mood - 8, 0, STAT_CAPS.mood); return `获赔+${fmtMoneyShort(comp)} · 离职`; } },
+          { good: true, tag: '职场奇遇', title: '遇伯乐高管赏识 · 破格提拔加薪！', text: '你在关键复盘会上提出直击痛点的方案，大老板拍板给你加薪 16% 并提拔带团队！', apply: (st) => { st.career.quarterlySalary = roundInt(st.career.quarterlySalary * 1.16); st.career.level = Math.min(4, (st.career.level || 0) + 1); st.stats.mood = clamp(st.stats.mood + 8, 0, STAT_CAPS.mood); adjustRelation(st, 'biz_partner', 6, '获职场贵人赏识提拔'); return '薪资+16% · 职级+1'; } },
+          { good: false, tag: '职场风波', title: '空降奇葩领导 · 团队内卷氛围恶化', text: '新总监天天搞形式主义周报和无意义加班，你身心俱疲、绩效还被压了一档。', apply: (st) => { st.career.performance = clamp((st.career.performance || 50) - 10, 10, 100); st.stats.energy = clamp((st.stats.energy || 75) - 10, 5, STAT_CAPS.energy); st.stats.mood = clamp(st.stats.mood - 6, 0, STAT_CAPS.mood); return '精力-10 · 心态-6 · 绩效↓'; } }
+        );
+      }
+      if (s.romance.partner) {
+        pool.push(
+          { good: false, tag: '家庭风波', title: `伴侣${s.romance.partner.name}遭遇职场降薪波折`, text: `伴侣所在行业遇冷，收入下调 15%，情绪低落，需要你多安慰鼓励共渡难关。`, apply: (st) => { st.romance.partner.quarterlyIncome = roundInt(st.romance.partner.quarterlyIncome * 0.85); st.romance.partner.affection = clamp(st.romance.partner.affection + 3, 0, 100); st.stats.mood = clamp(st.stats.mood - 4, 0, STAT_CAPS.mood); return '伴侣薪资-15% · 心态-4'; } },
+          { good: false, tag: '家庭摩擦', title: '婆媳/岳婿因家务与观念产生分歧', text: '两代人生活习惯不同拌了几句嘴，你夹在中间两头哄，耗了不少心神。', apply: (st) => { adjustRelation(st, 'inlaws', -6, '家庭观念分歧'); adjustRelation(st, 'parents', -4, '家务理念小摩擦'); st.stats.mood = clamp(st.stats.mood - 5, 0, STAT_CAPS.mood); return '亲家关系-6 · 父母-4 · 心态-5'; } }
+        );
+      }
+      if (s.children && s.children.length > 0) {
+        const kid = pick(s.children);
+        pool.push(
+          { good: true, tag: '子女喜报', title: `${kid.name}在学校斩获市级奖项！`, text: `老师在家长群点名表扬 ${kid.name}，你嘴角压都压不住！`, apply: (st) => { kid.intellect = clamp(kid.intellect + 3, 0, 95); kid.happiness = clamp(kid.happiness + 8, 0, 100); st.stats.mood = clamp(st.stats.mood + 7, 0, STAT_CAPS.mood); return `${kid.name}智力+3 · 心态+7`; } },
+          { good: false, tag: '子女风波', title: `${kid.name}近期贪玩分心成绩下滑`, text: `班主任私信提醒你多花时间陪陪孩子，别只顾着忙工作。`, apply: (st) => { kid.happiness = clamp(kid.happiness - 4, 0, 100); kid.bond = clamp(kid.bond - 3, 0, 100); st.stats.mood = clamp(st.stats.mood - 4, 0, STAT_CAPS.mood); return `${kid.name}亲密-3 · 心态-4`; } }
+        );
+      }
       pool.push(
-        { good: true, tag: '意外奇遇', title: '见义勇为救人获政府嘉奖', text: '路遇老人落水/险情你果断伸出援手，获评先进个人并奖励现金，朋友圈刷屏点赞！', apply: (st) => { st.finance.cash += 20000; st.stats.charm = clamp(st.stats.charm + 5, 0, 100); st.stats.mood = clamp(st.stats.mood + 8, 0, 100); return '+¥2万 · 魅力+5'; } },
+        { good: true, tag: '意外奇遇', title: '见义勇为救人获政府嘉奖', text: '路遇老人落水/险情你果断伸出援手，获评先进个人并奖励现金，朋友圈刷屏点赞！', apply: (st) => { st.finance.cash += 20000; st.stats.charm = clamp(st.stats.charm + 5, 0, STAT_CAPS.charm); st.stats.mood = clamp(st.stats.mood + 8, 0, STAT_CAPS.mood); return '+¥2万 · 魅力+5'; } },
         { good: true, tag: '意外奇遇', title: '公司年会抽中特等奖/意外红包', text: '在一百多号人羡慕的尖叫声中，你稳稳走上台抱走年度超级锦鲤大礼包！', apply: (st) => { const g = roundInt(rand(12000, 35000)); st.finance.cash += g; st.stats.mood = clamp(st.stats.mood + 9, 0, 100); return `+${fmtMoneyShort(g)} · 心态+9`; } },
         { good: true, tag: '意外奇遇', title: '户外运动偶遇隐形大佬结交忘年交', text: '爬山/钓鱼时递了瓶水聊得投机，对方竟是行业前辈，临别给了你几条价值连城的建议！', apply: (st) => { st.stats.eq = clamp(st.stats.eq + 5, 0, 100); st.stats.intellect = clamp(st.stats.intellect + 3, 0, 100); return '情商+5 · 智力+3'; } },
         { good: false, tag: '意外事故', title: '加班疲劳突发急性阑尾炎住院', text: '凌晨腹痛难忍打120做了微创手术，躺病床上才惊觉健康比加班费贵重一万倍。', apply: (st) => { const cost = roundInt(rand(9000, 22000)); st.finance.cash -= cost; st.stats.health = clamp(st.stats.health - 9, 0, 100); st.stats.mood = clamp(st.stats.mood - 5, 0, 100); return `医疗-${fmtMoneyShort(cost)} · 健康-9`; } },
@@ -4518,10 +4685,30 @@
     state.currentEvent = buildQuarterEvent(state);
     autoSave(state);
     if (!silent) {
+      // v5.2 45岁+开启「一年制」模式时，自动推完本年剩余季度（遇里程碑或离世立即停止）
+      if (!finishedYear && state.age >= 45 && state.flags && state.flags.annualPace && state.phase === 'playing') {
+        let stepGuard = 0;
+        while (state.phase === 'playing' && state.quarter !== 1 && !state.currentEvent.isMilestone && stepGuard++ < 3) {
+          executeChoice(pickBalancedChoice(state, stepGuard), true);
+        }
+        render();
+        if (state.flags.lastYearReport && state.quarter === 1) openYearSummaryModal();
+        else if (incident) openIncidentModal(incident);
+        return;
+      }
       render();
       if (finishedYear && state.flags.lastYearReport) openYearSummaryModal();
       else if (incident) openIncidentModal(incident);
     }
+  }
+
+  function toggleAnnualPace() {
+    if (!state || state.age < 45) return showToast('满 45 岁后可开启「一年制」快速推进！', 'warning');
+    if (!state.flags) state.flags = {};
+    state.flags.annualPace = !state.flags.annualPace;
+    showToast(state.flags.annualPace ? '⚡ 已开启「一年制」：每次抉择自动推完一整年' : '📅 已切回「季度制」：按春夏秋冬逐季推进', 'primary');
+    autoSave(state);
+    render();
   }
 
   function pickBalancedChoice(s, stepIdx) {
@@ -6752,7 +6939,8 @@
               `).join('')}
             </div>
             ${!ev.isMilestone ? `
-              <div class="flex gap-1">
+              <div class="flex flex-wrap gap-1">
+                ${s.age >= 45 ? `<button onclick="window.LIFE.toggleAnnualPace()" class="btn ${s.flags && s.flags.annualPace ? 'btn-primary' : 'btn-ghost'} btn-sm">${s.flags && s.flags.annualPace ? '⚡ 一年制：开' : '📅 一年制：关'}</button>` : ''}
                 <button onclick="window.LIFE.fastForwardYear()" class="btn btn-ghost btn-sm">⏩ 过1年</button>
                 <button onclick="window.LIFE.fastForwardToMilestone()" class="btn btn-ghost btn-sm" title="稳健推进至下个考试/节点或最多5年">⚡ 跳至大节点</button>
               </div>
@@ -8701,7 +8889,7 @@
     refreshMatch: refreshMatchCandidates, pursue: pursueCandidate, partnerInteract, visitParents,
     setChildStyle: setChildEduStyle, accompanyChild, helpChildHouse,
     openSaveModal, saveToSlot, loadFromSlot, deleteSlot, copySaveCode, importSaveCode, exportJsonFile, importJsonFile, interactRelation,
-    resignJob, toggleParentsLiveIn, hireNanny, fireNanny, openIncidentModal,
+    resignJob, toggleParentsLiveIn, hireNanny, fireNanny, openIncidentModal, toggleAnnualPace,
     openCareerModal, openYearSummary: openYearSummaryModal, closeModal, switchCareer,
     __debugState: () => state
   };
