@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = 'v5.3.2';
+  const APP_VERSION = 'v5.4.0';
   const AUTO_SAVE_KEY = 'renjian100_autosave_v2';
   const SLOTS_KEY = 'renjian100_slots_v2';
   const HOF_KEY = 'renjian100_hof_v2';
@@ -944,10 +944,28 @@
     return { key: 'obese', label: '重度肥胖预警', tone: 'badge-error', looksMod: -16, healthMod: -5 };
   }
 
+  function getHairStatus(s) {
+    const b = (s && s.body) || {};
+    const hair = typeof b.hair === 'number' ? b.hair : 92;
+    const hasWig = Boolean(b.hasWig);
+    const curQ = (s ? (s.age || 0) * 4 + (s.quarter || 1) : 0);
+    const prevented = Boolean(b.hairPreventUntilQ && b.hairPreventUntilQ >= curQ);
+    let label = '浓密乌黑', tone = 'badge-success', rawLooks = 0, rawCharm = 0;
+    if (hair < 25) { label = '地中海危'; tone = 'badge-error'; rawLooks = 14; rawCharm = 12; }
+    else if (hair < 50) { label = '头顶稀疏'; tone = 'badge-warning'; rawLooks = 9; rawCharm = 7; }
+    else if (hair < 75) { label = '发际后移'; tone = 'badge-warning'; rawLooks = 4; rawCharm = 3; }
+    const wigFactor = hasWig ? 0.15 : 1.0;
+    const looksPenalty = Math.round(rawLooks * wigFactor);
+    const charmPenalty = Math.round(rawCharm * wigFactor);
+    if (hasWig && hair < 75) { label = '高定假发'; tone = 'badge-primary'; }
+    return { hair, label, tone, looksPenalty, charmPenalty, hasWig, prevented };
+  }
+
   function recomputeDynamicLooks(s) {
     if (!s || !s.body) return;
     const b = s.body;
     const sh = getBodyShape(s);
+    const hs = getHairStatus(s);
     const age = s.age || 0;
     let ageMod = 0;
     if (age >= 16 && age <= 28) ageMod = 3;
@@ -961,7 +979,7 @@
     const statMod = Math.round(((s.stats.health - 62) * 0.14) + ((s.stats.mood - 60) * 0.08));
     const fitMod = Math.round(((b.fitScore || 50) - 50) * 0.14);
     const styleMod = Math.round((b.styleBonus || 0) * 0.5);
-    const target = clamp(roundInt((b.baseLooks || 65) + sh.looksMod + ageMod + statMod + fitMod + styleMod), 18, 99);
+    const target = clamp(roundInt((b.baseLooks || 65) + sh.looksMod + ageMod + statMod + fitMod + styleMod - hs.looksPenalty), 18, 99);
     // 平滑趋近目标颜值，同时保留主动保养带来的即时提升
     b.looks = clamp(roundInt(b.looks * 0.45 + target * 0.55), 18, 99);
     if (b.looks > (b.peakLooks || 0)) b.peakLooks = b.looks;
@@ -1015,6 +1033,10 @@
     if (typeof fx.diet === 'number' && fx.diet !== 0) {
       b.diet = clamp(roundInt((b.diet ?? 60) + fx.diet), 0, 100);
       notes.push(`饮食${fx.diet > 0 ? '+' : ''}${fx.diet}`);
+    }
+    if (typeof fx.hair === 'number' && fx.hair !== 0) {
+      b.hair = clamp(roundInt((b.hair ?? 92) + fx.hair), 5, 100);
+      notes.push(`发量${fx.hair > 0 ? '+' : ''}${fx.hair}`);
     }
     if (fx.style) {
       b.styleBonus = clamp(roundInt((b.styleBonus || 0) + fx.style), 0, 30);
@@ -1109,17 +1131,40 @@
     const dietFloor = s.age < 18 ? 45 : 32;
     b.exercise = clamp(roundInt((b.exercise ?? 50) + exDrift), Math.min(exFloor, b.exercise ?? 50), 100);
     b.diet = clamp(roundInt((b.diet ?? 60) + dietDrift), Math.min(dietFloor, b.diet ?? 60), 100);
+    // v5.4 发量与脱发演化（26岁+受年龄、高压工作/创业初期、熬夜与饮食影响，提前预防可大幅减缓）
+    if (s.age >= 26) {
+      const curQ = s.age * 4 + (s.quarter || 1);
+      const prevented = Boolean(b.hairPreventUntilQ && b.hairPreventUntilQ >= curQ);
+      const tr = s.career && s.career.hasJob && !s.career.isRetired ? s.career.trackId : null;
+      let lossProb = s.age >= 45 ? 0.34 : (s.age >= 35 ? 0.26 : 0.14);
+      if (tr === 'tech' || tr === 'pro' || getBusiestVenturePhase(s) === 'early') lossProb += 0.16;
+      if ((b.diet ?? 60) < 42 || (s.stats.energy ?? 70) < 35) lossProb += 0.12;
+      if (s.gender === '女') lossProb *= 0.65;
+      if (prevented) lossProb *= 0.42;
+      if (Math.random() < lossProb) {
+        const drop = prevented ? 1 : randInt(1, 3);
+        b.hair = clamp(roundInt((b.hair ?? 92) - drop), 8, 100);
+      }
+      if (b.hasWig && (b.hair ?? 92) < 55 && Math.random() < 0.03) {
+        s.stats.mood = clamp(s.stats.mood - 2, 0, STAT_CAPS.mood);
+        addLog(s, '生活插曲', '出门遇阵风假发差点移位', '幸好眼疾手快一把按住，心跳漏了半拍！');
+      }
+    }
     b.styleBonus = clamp(roundInt((b.styleBonus || 0) - 1), 0, 30);
 
     recomputeDynamicLooks(s);
 
-    // 体型、锻炼与饮食反哺健康与魅力
+    // 体型、发量、锻炼与饮食反哺健康与魅力
     const sh = getBodyShape(s);
+    const hs = getHairStatus(s);
     if (s.age >= 18) {
       if (sh.healthMod < 0 && Math.random() < 0.45) {
         s.stats.health = clamp(s.stats.health + sh.healthMod, 5, 100);
       } else if (sh.key === 'fit' && Math.random() < 0.45) {
         s.stats.health = clamp(s.stats.health + 1, 0, 100);
+      }
+      if (hs.charmPenalty >= 7 && Math.random() < 0.32) {
+        s.stats.charm = clamp(s.stats.charm - 1, 10, STAT_CAPS.charm);
       }
       if (b.exercise >= 70 && b.diet >= 70) {
         s.stats.health = clamp(s.stats.health + 1, 0, STAT_CAPS.health);
@@ -1246,12 +1291,18 @@
         fitScore: clamp(roundInt((s.stats ? s.stats.health : 65) * 0.72), 25, 85),
         exercise: clamp(roundInt((s.stats ? s.stats.health : 65) * 0.68), 30, 80),
         diet: randInt(56, 74),
+        hair: randInt(88, 98),
+        hasWig: false,
+        hairPreventUntilQ: 0,
         styleBonus: 0
       };
       recomputeDynamicLooks(s);
     }
     if (typeof s.body.exercise !== 'number') s.body.exercise = clamp(roundInt((s.body.fitScore || 50) * 0.9), 25, 85);
     if (typeof s.body.diet !== 'number') s.body.diet = 62;
+    if (typeof s.body.hair !== 'number') s.body.hair = 92;
+    if (typeof s.body.hasWig !== 'boolean') s.body.hasWig = false;
+    if (typeof s.body.hairPreventUntilQ !== 'number') s.body.hairPreventUntilQ = 0;
 
     // v3.0 / v5.3 6点精力动态调配与日常休闲系统状态
     if (!s.daily) {
@@ -2497,7 +2548,7 @@
       if (s.romance.partner.affection >= 75 && s.quarter === 1) adjustRelation(s, 'inlaws', 2, '过年走亲戚其乐融融');
       else if (s.romance.partner.affection < 35) adjustRelation(s, 'inlaws', -2, '夫妻拌嘴波及两家关系');
     }
-    // v5.0 保姆工资结算与照料加成（最多2位）
+    // v5.0/v5.4 保姆工资结算与照料加成（最多2位，兼顾家常热饭）
     if (Array.isArray(s.nannies) && s.nannies.length > 0) {
       for (const n of s.nannies) {
         const pay = n.qSalary || 12000;
@@ -2506,6 +2557,7 @@
           expense += pay;
           detail.push(`保姆${n.name} -${fmtMoneyShort(pay)}`);
           s.stats.energy = clamp(roundInt((s.stats.energy || 75) + 4), 5, STAT_CAPS.energy);
+          if (s.body && (s.body.diet ?? 60) < 78) s.body.diet = clamp(roundInt((s.body.diet ?? 60) + 2), 5, 78);
           if (s.parents && (s.parents.fatherAlive || s.parents.motherAlive)) {
             s.parents.health = clamp((s.parents.health || 70) + 1, 0, 100);
           }
@@ -2524,6 +2576,37 @@
             }
           }
         }
+      }
+    }
+
+    // v5.4 私人厨师上门做饭结算（大幅提升饮食健康度，护体防慢病）
+    if (s.privateChef) {
+      const chef = s.privateChef;
+      const pay = chef.qSalary || 18000;
+      if (s.finance.cash >= pay) {
+        s.finance.cash -= pay;
+        expense += pay;
+        detail.push(`私厨${chef.name} -${fmtMoneyShort(pay)}`);
+        if (s.body) s.body.diet = clamp(roundInt((s.body.diet ?? 60) + 8), 5, 94);
+        s.stats.health = clamp(s.stats.health + 1, 0, STAT_CAPS.health);
+        s.stats.energy = clamp(roundInt((s.stats.energy || 75) + 3), 5, STAT_CAPS.energy);
+        s.stats.mood = clamp(s.stats.mood + 2, 0, STAT_CAPS.mood);
+        if (s.parents && (s.parents.fatherAlive || s.parents.motherAlive) && s.parents.livingWith) {
+          s.parents.health = clamp((s.parents.health || 70) + 2, 0, 100);
+        }
+        if (Math.random() < 0.06) {
+          if (Math.random() < 0.65) {
+            s.stats.mood = clamp(s.stats.mood + 3, 0, STAT_CAPS.mood);
+            addLog(s, '私厨动态', `私厨${chef.name}研发低脂养生私房菜`, '少油高蛋白味道堪比黑珍珠，全家赞不绝口！');
+          } else {
+            const extra = Math.min(s.finance.cash, 2500);
+            s.finance.cash -= extra;
+            addLog(s, '私厨动态', `应季有机食材采购小幅涨价`, `私厨${chef.name}坚持精选有机食材，本季多支出 ${fmtMoney(extra)}。`);
+          }
+        }
+      } else {
+        addLog(s, '私厨离任', `现金不足，暂停聘请私厨${chef.name}`, `账户余额不足支付季度薪酬 ${fmtMoney(pay)}，已体面解约。`);
+        s.privateChef = null;
       }
     }
 
@@ -4663,7 +4746,8 @@
           );
         }
         midlifePool.push(
-          { good: false, tag: '中年突发', title: '中年夹心层突发：老家急事与工作排期撞车', text: '一边是家里突发琐事急需处理，一边是手头项目紧逼，你连轴转跑了两头，耗尽半条命。', apply: (st) => { const cost = roundInt(rand(5000, 18000)); st.finance.cash -= cost; st.flags.workDisturbedQ = st.age * 4 + st.quarter + 1; st.stats.energy = clamp((st.stats.energy || 70) - 8, 5, STAT_CAPS.energy); st.stats.mood = clamp(st.stats.mood - 5, 0, STAT_CAPS.mood); return `应急-${fmtMoneyShort(cost)} · 下季精力点-1 · 心态-5`; } }
+          { good: false, tag: '中年突发', title: '中年夹心层突发：老家急事与工作排期撞车', text: '一边是家里突发琐事急需处理，一边是手头项目紧逼，你连轴转跑了两头，耗尽半条命。', apply: (st) => { const cost = roundInt(rand(5000, 18000)); st.finance.cash -= cost; st.flags.workDisturbedQ = st.age * 4 + st.quarter + 1; st.stats.energy = clamp((st.stats.energy || 70) - 8, 5, STAT_CAPS.energy); st.stats.mood = clamp(st.stats.mood - 5, 0, STAT_CAPS.mood); return `应急-${fmtMoneyShort(cost)} · 下季精力点-1 · 心态-5`; } },
+          { good: false, tag: '中年脱发危机', title: '洗澡满地掉发：发际线肉眼可见后移！', text: '洗完头看着地漏里一大团头发心头一紧，魅力与颜值都在悄悄滑坡！快去「生活」页提前预防、药物治疗、植发或戴假发补救！', apply: (st) => { const curQ = st.age * 4 + (st.quarter || 1); const prev = st.body && st.body.hairPreventUntilQ >= curQ; const drop = prev ? 5 : 12; adjustBody(st, { hair: -drop, looks: prev ? -1 : -3 }); st.stats.charm = clamp(st.stats.charm - (prev ? 1 : 3), 10, STAT_CAPS.charm); st.stats.mood = clamp(st.stats.mood - 4, 0, STAT_CAPS.mood); recomputeDynamicLooks(st); return `发量-${drop} · 魅力-${prev ? 1 : 3} · 心态-4`; } }
         );
         if (exNow >= 65 && dietNow >= 65) {
           midlifePool.push(
@@ -4681,7 +4765,7 @@
         { good: true, tag: '意外奇遇', title: '公司年会抽中特等奖/意外红包', text: '在一百多号人羡慕的尖叫声中，你稳稳走上台抱走年度超级锦鲤大礼包！', apply: (st) => { const g = roundInt(rand(12000, 35000)); st.finance.cash += g; st.stats.mood = clamp(st.stats.mood + 9, 0, 100); return `+${fmtMoneyShort(g)} · 心态+9`; } },
         { good: true, tag: '意外奇遇', title: '户外运动偶遇隐形大佬结交忘年交', text: '爬山/钓鱼时递了瓶水聊得投机，对方竟是行业前辈，临别给了你几条价值连城的建议！', apply: (st) => { st.stats.eq = clamp(st.stats.eq + 5, 0, 100); st.stats.intellect = clamp(st.stats.intellect + 3, 0, 100); return '情商+5 · 智力+3'; } },
         { good: false, tag: '意外事故', title: '加班疲劳突发急性阑尾炎住院', text: '凌晨腹痛难忍打120做了微创手术，躺病床上才惊觉健康比加班费贵重一万倍。', apply: (st) => { const cost = roundInt(rand(9000, 22000)); st.finance.cash -= cost; st.stats.health = clamp(st.stats.health - 9, 0, 100); st.stats.mood = clamp(st.stats.mood - 5, 0, 100); return `医疗-${fmtMoneyShort(cost)} · 健康-9`; } },
-        { good: false, tag: '突发意外', title: '连续应酬熬夜：发际线告急+体重飙升', text: '镜子里黑眼圈深得像熊猫，裤腰紧了一整圈，该去健身房和SPA回血了！', apply: (st) => { adjustBody(st, { weightDelta: 2.6, looks: -3, fit: -5 }); return '体重+2.6kg · 颜值-3'; } }
+        { good: false, tag: '突发意外', title: '连续应酬熬夜：发际线告急+体重飙升', text: '镜子里黑眼圈深得像熊猫，发际线后移了一截，裤腰还紧了一圈，快去健身和护发回血！', apply: (st) => { adjustBody(st, { weightDelta: 2.6, looks: -3, fit: -5, hair: -8 }); st.stats.charm = clamp(st.stats.charm - 2, 10, STAT_CAPS.charm); recomputeDynamicLooks(st); return '体重+2.6kg · 发量-8 · 魅力-2'; } }
       );
     } else {
       // 退休养老阶段（60-100岁）好坏意外
@@ -6172,6 +6256,85 @@
     showToast(`已辞退保姆 ${n.name}`, 'warning');
     autoSave(state); render();
   }
+  function hireChef() {
+    if (state.age < 20) return showToast('需满20岁独立生活后聘请私厨上门', 'warning');
+    if (state.privateChef) return showToast(`已聘请私厨 ${state.privateChef.name}`, 'warning');
+    const qSalary = roundInt(18000 * state.city.livingMult);
+    if (state.finance.cash < qSalary) return showToast(`聘请私厨上门需预付首季薪酬 ${fmtMoney(qSalary)}`, 'error');
+    state.finance.cash -= qSalary;
+    const chef = { id: uid(), name: randomFullName(Math.random() < 0.65 ? '男' : '女'), qSalary, style: pick(['营养养生派', '粤菜低脂派', '淮扬清淡派', '地中海轻食派']) };
+    state.privateChef = chef;
+    ensureV22State(state);
+    state.body.diet = clamp(roundInt((state.body.diet ?? 60) + 8), 5, 94);
+    addLog(state, '家庭雇佣', `聘请私人厨师「${chef.name}」上门做饭`, `${chef.style}，每季 ${fmtMoney(qSalary)}，三餐科学配餐大幅提升饮食健康度！`);
+    showToast(`👨‍🍳 已聘请私厨 ${chef.name}（${chef.style}），饮食+8！`, 'success');
+    autoSave(state); render();
+  }
+  function fireChef() {
+    if (!state.privateChef) return;
+    const name = state.privateChef.name;
+    state.privateChef = null;
+    showToast(`已解约私厨 ${name}`, 'warning');
+    autoSave(state); render();
+  }
+  function hairCareAction(mode) {
+    ensureV22State(state);
+    const b = state.body;
+    const curQ = state.age * 4 + (state.quarter || 1);
+    if (mode === 'prevent') {
+      if (state.finance.cash < 1500) return showToast('提前防脱养护需¥1,500', 'error');
+      if (!spendQuarterAP(state, 1, '防脱养护')) return;
+      state.finance.cash -= 1500;
+      b.hair = clamp(roundInt((b.hair ?? 92) + randInt(5, 8)), 5, 100);
+      b.hairPreventUntilQ = Math.max(b.hairPreventUntilQ || 0, curQ + 4);
+      applyStatDelta(state, { mood: 2 });
+      recomputeDynamicLooks(state);
+      showToast(`🧴 完成防脱头皮养护（精力-1点）！发量升至 ${b.hair}，未来4季脱发风险减半！`, 'success');
+    } else if (mode === 'treat') {
+      if ((b.hair ?? 92) >= 85) return showToast('发量依然浓密，做「提前预防」即可无需吃药！', 'warning');
+      if (state.finance.cash < 3800) return showToast('皮肤科医学治疗需¥3,800', 'error');
+      if (!spendQuarterAP(state, 1, '医学防脱治疗')) return;
+      state.finance.cash -= 3800;
+      if (Math.random() < 0.78) {
+        const gain = randInt(10, 15);
+        b.hair = clamp(roundInt((b.hair ?? 92) + gain), 5, 92);
+        applyStatDelta(state, { charm: 2, mood: 3 });
+        recomputeDynamicLooks(state);
+        addLog(state, '生发治疗', '坚持皮肤科医学治疗见效！', `新绒毛肉眼可见长出，发量+${gain}（当前${b.hair}），魅力与颜值回升！`);
+        showToast(`💊 医学治疗见效（精力-1点）！发量+${gain} → ${b.hair}`, 'success');
+      } else {
+        b.hair = clamp(roundInt((b.hair ?? 92) + 3), 5, 92);
+        applyStatDelta(state, { mood: -2 });
+        recomputeDynamicLooks(state);
+        showToast('💊 处于用药初期狂脱适应期（发量+3），医生嘱咐坚持疗程！', 'warning');
+      }
+    } else if (mode === 'transplant') {
+      if ((b.hair ?? 92) >= 72) return showToast('发量≥72暂无需植发手术，可先用预防或药物治疗', 'warning');
+      if (state.finance.cash < 28000) return showToast('专业毛囊植发手术需¥2.8万', 'error');
+      if (!spendQuarterAP(state, 2, '毛囊植发手术')) return;
+      state.finance.cash -= 28000;
+      const gain = randInt(28, 36);
+      b.hair = clamp(roundInt((b.hair ?? 92) + gain), 5, 90);
+      b.hasWig = false;
+      applyStatDelta(state, { charm: 6, mood: 8, energy: -4 });
+      adjustBody(state, { looks: 5 });
+      recomputeDynamicLooks(state);
+      addLog(state, '毛囊植发', '完成专业微针植发手术！', `花费¥2.8万重塑发际线，发量跃升至 ${b.hair}，年轻十岁、颜值与魅力强势回归！`);
+      showToast(`🏥 植发手术大成功（精力-2点）！发量升至 ${b.hair}，颜值魅力大涨！`, 'success');
+    } else if (mode === 'wig') {
+      if (b.hasWig) return showToast('已佩戴定制高定真发假发！', 'warning');
+      if ((b.hair ?? 92) >= 65) return showToast('发量≥65还不需要戴假发哦', 'warning');
+      if (state.finance.cash < 6500) return showToast('定制高端真发假发需¥6,500', 'error');
+      state.finance.cash -= 6500;
+      b.hasWig = true;
+      applyStatDelta(state, { charm: 5, mood: 5 });
+      adjustBody(state, { looks: 4 });
+      recomputeDynamicLooks(state);
+      addLog(state, '形象管理', '定制高端逼真真发假发', '花费¥6,500完美遮盖脱发尴尬，抵消 85% 掉发颜值与魅力扣分！');
+      showToast('🎩 戴上高定真发假发！颜值魅力瞬间回春（抵消85%掉发影响）', 'success');
+    }
+    autoSave(state); render();
+  }
   function setChildEduStyle(childId, style) {
     const c = state.children.find(x => x.id === childId);
     if (!c) return;
@@ -7092,6 +7255,15 @@
               <span class="muted">🥗 饮食</span>
               <strong class="${(b.diet ?? 60) >= 70 ? 'text-success' : ((b.diet ?? 60) < 35 ? 'text-error' : '')}">${b.diet ?? 60}</strong>
             </button>
+            ${s.age >= 24 ? (() => {
+              const hs = getHairStatus(s);
+              return `
+                <button onclick="window.LIFE.jumpTo('shop','daily')" class="body-chip tabular" style="cursor:pointer;text-align:left;" title="发量影响颜值与魅力，可去生活页提前预防/治疗/植发/戴假发">
+                  <span class="muted">💇 发量 ${hs.hair}</span>
+                  <span class="badge ${hs.tone}" style="padding:0 5px;font-size:10.5px;">${hs.label}</span>
+                </button>
+              `;
+            })() : ''}
           </div>
 
           ${renderTopStageStrip(s)}
@@ -8005,6 +8177,28 @@
                 <span>✨ 累计体验 ${s.daily.totalCount || 0}次</span>
               </div>
             ` : ''}
+            ${s.age >= 22 ? (() => {
+              const hs = getHairStatus(s);
+              return `
+                <div class="divider-t space-y-1.5 text-xs">
+                  <div class="flex flex-wrap items-center justify-between gap-1.5">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                      <strong>💇 头发与防脱管理</strong>
+                      <span class="badge ${hs.tone}">发量 ${hs.hair} · ${hs.label}</span>
+                      ${hs.prevented ? '<span class="badge badge-success">🛡️ 防脱保护生效中</span>' : ''}
+                      ${hs.looksPenalty > 0 ? `<span class="badge badge-error">颜值-${hs.looksPenalty} · 魅力-${hs.charmPenalty}</span>` : ''}
+                    </div>
+                    <span class="muted">熬夜高压易掉发，可提前预防或补救</span>
+                  </div>
+                  <div class="flex flex-wrap gap-1.5">
+                    <button onclick="window.LIFE.hairCare('prevent')" class="btn btn-ghost btn-xs">🧴 提前预防(¥1.5千·⚡-1)</button>
+                    <button onclick="window.LIFE.hairCare('treat')" ${hs.hair >= 85 ? 'disabled' : ''} class="btn btn-ghost btn-xs">💊 药物治疗(¥3.8千·⚡-1)</button>
+                    <button onclick="window.LIFE.hairCare('transplant')" ${hs.hair >= 72 ? 'disabled' : ''} class="btn btn-primary btn-xs">🏥 毛囊植发(¥2.8万·⚡-2)</button>
+                    <button onclick="window.LIFE.hairCare('wig')" ${hs.hair >= 65 || hs.hasWig ? 'disabled' : ''} class="btn btn-ghost btn-xs">${hs.hasWig ? '🎩 已戴高定假发' : '🎩 定制假发(¥6.5千)'}</button>
+                  </div>
+                </div>
+              `;
+            })() : ''}
             ${s.daily.lastNote ? `
               <div class="subtle-box px-3 py-2 text-xs leading-relaxed" style="background:var(--card);white-space:pre-line;">
                 <strong>📝 刚刚体验：</strong>${escapeHtml(s.daily.lastNote)}
@@ -8461,6 +8655,15 @@
                 `).join('')}
               </div>
             ` : ''}
+            <div class="divider-t flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <strong>👨‍🍳 私人厨师上门做饭（${s.privateChef ? '1/1' : '0/1'}）</strong>
+                <span class="muted"> — 每季约 ${fmtMoneyShort(roundInt(18000 * s.city.livingMult))}，三餐科学配餐，饮食+8/季(最高94)、健康+1、精力+3</span>
+              </div>
+              ${s.privateChef
+                ? `<button onclick="window.LIFE.fireChef()" class="btn btn-danger btn-xs">解约私厨 ${escapeHtml(s.privateChef.name)}（${escapeHtml(s.privateChef.style)}）</button>`
+                : `<button onclick="window.LIFE.hireChef()" class="btn btn-primary btn-xs">+ 聘请私厨上门</button>`}
+            </div>
           ` : ''}
         </div>
 
@@ -9289,7 +9492,7 @@
     refreshMatch: refreshMatchCandidates, pursue: pursueCandidate, partnerInteract, visitParents,
     setChildStyle: setChildEduStyle, accompanyChild, helpChildHouse,
     openSaveModal, saveToSlot, loadFromSlot, deleteSlot, copySaveCode, importSaveCode, exportJsonFile, importJsonFile, interactRelation,
-    resignJob, toggleParentsLiveIn, adviseParents, hireNanny, fireNanny, openIncidentModal, toggleAnnualPace,
+    resignJob, toggleParentsLiveIn, adviseParents, hireNanny, fireNanny, hireChef, fireChef, hairCare: hairCareAction, openIncidentModal, toggleAnnualPace,
     openCareerModal, openYearSummary: openYearSummaryModal, closeModal, switchCareer,
     __debugState: () => state
   };
