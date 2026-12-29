@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = 'v5.3.0';
+  const APP_VERSION = 'v5.3.1';
   const AUTO_SAVE_KEY = 'renjian100_autosave_v2';
   const SLOTS_KEY = 'renjian100_slots_v2';
   const HOF_KEY = 'renjian100_hof_v2';
@@ -1458,8 +1458,11 @@
       busyAP = Math.max(0, busyAP - 1);
     }
     let freeAP = totalAP - busyAP;
-    // 长期精力值极低（<25）时，本季可支配精力再减 1 点（最低保底 1 点）
+    // 长期精力值极低（<25）或中年经常被工作打扰时，本季可支配精力再减 1 点（最低保底 1 点）
     if (s && s.stats && typeof s.stats.energy === 'number' && s.stats.energy < 25) {
+      freeAP = Math.max(1, freeAP - 1);
+    }
+    if (s && s.flags && s.flags.workDisturbedQ === (s.age * 4 + s.quarter)) {
       freeAP = Math.max(1, freeAP - 1);
     }
     freeAP = clamp(freeAP, 1, totalAP);
@@ -1564,18 +1567,23 @@
         desc: '挑灯夜战全力冲刺，考试/升学成功率+8%，学习占用4点精力'
       };
     } else if (s.career && s.career.hasJob) {
-      const tired = en < 42 || ['tech', 'pro'].includes(s.career.trackId);
+      const intense = en < 45 || ['tech', 'pro'].includes(s.career.trackId);
+      const breezy = !intense && en >= 72 && (s.body ? (s.body.exercise ?? 50) >= 55 : true);
+      const jobBusy = intense ? 2 : (breezy ? 0 : 1);
+      const jobFree = 6 - jobBusy;
       st = {
         mode: 'career',
         label: '职业打拼',
-        subTag: tired ? '高压疲累' : '专注进阶',
+        subTag: intense ? '高压忙碌' : (breezy ? '状态绝佳' : '稳健推进'),
         icon: '💼',
-        tone: tired ? 'badge-warning' : 'badge-primary',
-        energyDelta: tired ? -5 : -2,
-        busyAP: tired ? 3 : 2,
+        tone: intense ? 'badge-warning' : (breezy ? 'badge-success' : 'badge-primary'),
+        energyDelta: intense ? -5 : (breezy ? 0 : -2),
+        busyAP: jobBusy,
         durationText: `在职持续（已 ${s.flags.statusQuarters || 1} 季）`,
-        effectTag: tired ? '精力-5/季 · 工作占3/6点' : '工作+6% · 工作占2/6点',
-        desc: tired ? '高强度节奏占用3点精力，注意分配剩余精力锻炼与陪伴身边人' : '职场稳步上升，工作占2点精力，余下4点可自由安排生活与陪伴'
+        effectTag: intense ? `精力-5/季 · 可支配${jobFree}/6点` : `工作+6% · 可支配${jobFree}/6点`,
+        desc: intense
+          ? '高压岗位节奏偏紧，本季可支配4点精力，注意锻炼饮食、提防加班打扰'
+          : (breezy ? '工作游刃有余且体能充沛，本季6点精力全额可支配！' : '普通职场稳健推进，本季5点精力可自由安排锻炼、饮食与陪伴家人')
       };
     } else if (s.age >= 3 && s.age <= 22) {
       st = {
@@ -4620,6 +4628,36 @@
           { good: true, tag: '子女喜报', title: `${kid.name}在学校斩获市级奖项！`, text: `老师在家长群点名表扬 ${kid.name}，你嘴角压都压不住！`, apply: (st) => { kid.intellect = clamp(kid.intellect + 3, 0, 95); kid.happiness = clamp(kid.happiness + 8, 0, 100); st.stats.mood = clamp(st.stats.mood + 7, 0, STAT_CAPS.mood); return `${kid.name}智力+3 · 心态+7`; } },
           { good: false, tag: '子女风波', title: `${kid.name}近期贪玩分心成绩下滑`, text: `班主任私信提醒你多花时间陪陪孩子，别只顾着忙工作。`, apply: (st) => { kid.happiness = clamp(kid.happiness - 4, 0, 100); kid.bond = clamp(kid.bond - 3, 0, 100); st.stats.mood = clamp(st.stats.mood - 4, 0, STAT_CAPS.mood); return `${kid.name}亲密-3 · 心态-4`; } }
         );
+      }
+      if (s.age >= 35 && s.age <= 58) {
+        const exNow = typeof b.exercise === 'number' ? b.exercise : 50;
+        const dietNow = typeof b.diet === 'number' ? b.diet : 60;
+        if (exNow < 48) {
+          pool.push(
+            { good: false, tag: '中年健康预警', title: '久坐缺乏锻炼：体检亮红灯（脂肪肝/腰椎劳损）', text: '年度体检报告满屏向上箭头，医生看着你的片子直摇头：“再不锻炼，过两年就得常住理疗科了！”', apply: (st) => { const cost = roundInt(rand(2800, 9500)); st.finance.cash -= cost; st.stats.health = clamp(st.stats.health - 7, 5, STAT_CAPS.health); adjustBody(st, { fit: -4, exercise: -3 }); return `理疗-${fmtMoneyShort(cost)} · 健康-7 · 需加强锻炼`; } },
+            { good: false, tag: '中年健康预警', title: '爬两层楼气喘胸闷 · 紧急挂号心内科', text: '长期不运动导致心肺机能明显下滑，所幸检查暂无大碍，医生开了一堆处方并勒令你每周至少运动三次。', apply: (st) => { const cost = roundInt(rand(2200, 6500)); st.finance.cash -= cost; st.stats.health = clamp(st.stats.health - 5, 5, STAT_CAPS.health); st.stats.energy = clamp((st.stats.energy || 70) - 8, 5, STAT_CAPS.energy); return `检查-${fmtMoneyShort(cost)} · 健康-5 · 精力-8`; } }
+          );
+        }
+        if (dietNow < 48) {
+          pool.push(
+            { good: false, tag: '中年饮食预警', title: '长期外卖应酬：痛风/急性胃炎半夜发作', text: '烧烤啤酒配重油外卖终于攒出了大招，半夜疼到冷汗直流挂急诊，以后真得清淡规律吃饭了！', apply: (st) => { const cost = roundInt(rand(3500, 12000)); st.finance.cash -= cost; st.stats.health = clamp(st.stats.health - 7, 5, STAT_CAPS.health); adjustBody(st, { diet: -4 }); return `急诊-${fmtMoneyShort(cost)} · 健康-7 · 饮食预警`; } },
+            { good: false, tag: '中年饮食预警', title: '血脂血糖双双超标 · 医生勒令戒夜宵控糖', text: '饭局不断、三餐不规律让代谢明显变慢，体重悄然涨了一圈，饮食健康度告急！', apply: (st) => { st.stats.health = clamp(st.stats.health - 5, 5, STAT_CAPS.health); adjustBody(st, { weightDelta: 1.8, diet: -4 }); st.stats.mood = clamp(st.stats.mood - 4, 0, STAT_CAPS.mood); return '健康-5 · 体重+1.8kg · 心态-4'; } }
+          );
+        }
+        if ((s.career && s.career.hasJob && !s.career.isRetired && !s.career.semiRetired) || s.finance.ventures.length > 0) {
+          pool.push(
+            { good: false, tag: '工作打扰', title: '周末深夜遭老板/客户夺命连环Call救火', text: '刚陪家人吃上晚饭就被紧急拉会改方案，折腾到凌晨两点，下季可用精力与作息都受了影响！', apply: (st) => { st.flags.workDisturbedQ = st.age * 4 + st.quarter + 1; st.stats.energy = clamp((st.stats.energy || 70) - 9, 5, STAT_CAPS.energy); st.stats.mood = clamp(st.stats.mood - 5, 0, STAT_CAPS.mood); adjustBody(st, { diet: -3, exercise: -3 }); return '下季精力点-1 · 心态-5 · 锻炼/饮食-3'; } },
+            { good: false, tag: '工作打扰', title: '难得休假被工作群疯狂@ · 被迫抱着电脑加班', text: '人在景区心在工位，伴侣和孩子颇有微词，你也觉得身心俱疲。', apply: (st) => { st.flags.workDisturbedQ = st.age * 4 + st.quarter + 1; if (st.romance && st.romance.partner) st.romance.partner.affection = clamp(st.romance.partner.affection - 4, 0, 100); st.stats.mood = clamp(st.stats.mood - 4, 0, STAT_CAPS.mood); return '下季精力点-1 · 伴侣感情-4 · 心态-4'; } }
+          );
+        }
+        pool.push(
+          { good: false, tag: '中年突发', title: '中年夹心层突发：老家急事与工作排期撞车', text: '一边是家里突发琐事急需处理，一边是手头项目紧逼，你连轴转跑了两头，耗尽半条命。', apply: (st) => { const cost = roundInt(rand(5000, 18000)); st.finance.cash -= cost; st.flags.workDisturbedQ = st.age * 4 + st.quarter + 1; st.stats.energy = clamp((st.stats.energy || 70) - 8, 5, STAT_CAPS.energy); st.stats.mood = clamp(st.stats.mood - 5, 0, STAT_CAPS.mood); return `应急-${fmtMoneyShort(cost)} · 下季精力点-1 · 心态-5`; } }
+        );
+        if (exNow >= 65 && dietNow >= 65) {
+          pool.push(
+            { good: true, tag: '中年自律回报', title: '坚持锻炼与规律饮食 · 体检全绿精力反超年轻人！', text: '同龄人都在保温杯泡枸杞，你却体脂率完美、体检指标全绿，整个人神采奕奕！', apply: (st) => { st.stats.health = clamp(st.stats.health + 4, 0, STAT_CAPS.health); st.stats.mood = clamp(st.stats.mood + 6, 0, STAT_CAPS.mood); adjustBody(st, { looks: 2, fit: 3 }); return '健康+4 · 颜值+2 · 心态+6'; } }
+          );
+        }
       }
       pool.push(
         { good: true, tag: '意外奇遇', title: '见义勇为救人获政府嘉奖', text: '路遇老人落水/险情你果断伸出援手，获评先进个人并奖励现金，朋友圈刷屏点赞！', apply: (st) => { st.finance.cash += 20000; st.stats.charm = clamp(st.stats.charm + 5, 0, STAT_CAPS.charm); st.stats.mood = clamp(st.stats.mood + 8, 0, STAT_CAPS.mood); return '+¥2万 · 魅力+5'; } },
