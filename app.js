@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = 'v5.2.0';
+  const APP_VERSION = 'v5.3.0';
   const AUTO_SAVE_KEY = 'renjian100_autosave_v2';
   const SLOTS_KEY = 'renjian100_slots_v2';
   const HOF_KEY = 'renjian100_hof_v2';
@@ -994,6 +994,10 @@
     if (fx.fit) {
       b.fitScore = clamp(roundInt(b.fitScore + fx.fit), 0, 100);
       notes.push(`体能${fx.fit > 0 ? '+' : ''}${fx.fit}`);
+      if (fx.fit > 0 && typeof fx.exercise !== 'number') {
+        const exAdd = Math.max(1, Math.round(fx.fit * 0.9));
+        b.exercise = clamp(roundInt((b.exercise ?? 50) + exAdd), 0, 100);
+      }
       // 成长期锻炼助力多长个儿！
       if (fx.fit >= 5 && s.age >= 6 && s.age <= 19 && Math.random() < 0.35) {
         const cap = s.gender === '女' ? 182 : 196;
@@ -1003,6 +1007,14 @@
           notes.push('身高潜力↑');
         }
       }
+    }
+    if (typeof fx.exercise === 'number' && fx.exercise !== 0) {
+      b.exercise = clamp(roundInt((b.exercise ?? 50) + fx.exercise), 0, 100);
+      notes.push(`锻炼${fx.exercise > 0 ? '+' : ''}${fx.exercise}`);
+    }
+    if (typeof fx.diet === 'number' && fx.diet !== 0) {
+      b.diet = clamp(roundInt((b.diet ?? 60) + fx.diet), 0, 100);
+      notes.push(`饮食${fx.diet > 0 ? '+' : ''}${fx.diet}`);
     }
     if (fx.style) {
       b.styleBonus = clamp(roundInt((b.styleBonus || 0) + fx.style), 0, 30);
@@ -1023,6 +1035,8 @@
     const ideal = getIdealWeight(s.age, b.height, s.gender);
     let wDrift = 0;
     let fitDrift = 0;
+    let exDrift = -2;
+    let dietDrift = -1;
 
     if (s.age < 18) {
       // 未成年期：随成长自然微调，不会把婴儿期几百克误差放大成巨胖
@@ -1030,37 +1044,52 @@
       const naturalFit = clamp(roundInt(s.stats.health * 0.72), 35, 78);
       if (b.fitScore < naturalFit) fitDrift = 2;
       else if (b.fitScore > naturalFit + 8) fitDrift = -1;
+      exDrift = s.age >= 6 ? -1 : 0;
+      dietDrift = (s.parents && (s.parents.fatherAlive || s.parents.motherAlive)) ? 1 : -1;
     } else {
       let targetMult = 1.02;
       wDrift = rand(-0.35, 0.35);
       fitDrift = -1;
       const tr = s.career.hasJob && !s.career.isRetired ? s.career.trackId : null;
       if (tr === 'tech' || tr === 'pro') {
-        // 久坐高压过劳肥 + 熬夜消耗颜值
+        // 久坐高压过劳肥 + 熬夜消耗颜值、锻炼与饮食
         targetMult += b.fitScore >= 68 ? 0.04 : 0.22;
         wDrift += b.fitScore >= 68 ? rand(-0.1, 0.2) : rand(0.15, 0.55);
         fitDrift -= 2;
+        exDrift = -3;
+        dietDrift = -3;
         if (b.fitScore < 55 && Math.random() < 0.4) b.looks = clamp(b.looks - 1, 18, 99);
       } else if (tr === 'gov') {
         targetMult += s.age >= 28 ? 0.18 : 0.06;
         wDrift += s.age >= 28 ? rand(0.10, 0.40) : rand(0.0, 0.20);
         fitDrift -= 1;
+        exDrift = -2;
+        dietDrift = -2;
       } else if (tr === 'athlete') {
         targetMult = 0.98;
         wDrift += b.weight > ideal ? -0.8 : 0.2;
         fitDrift += 4;
+        exDrift = 4;
+        dietDrift = 2;
       } else if (tr === 'media') {
         targetMult = 0.95;
         wDrift += b.weight > ideal + 2 ? -0.55 : rand(-0.2, 0.15);
         b.styleBonus = clamp((b.styleBonus || 0) + 1, 0, 30);
+        exDrift = -1;
+        dietDrift = -2;
       } else if (s.finance.ventures.length > 0) {
-        targetMult += 0.16;
-        wDrift += rand(0.10, 0.45);
-        fitDrift -= 1;
-      } else if (s.career.isRetired) {
-        // 退休早段微福，70岁后新陈代谢与肌肉量自然回落，不会无限发胖
+        const busiest = getBusiestVenturePhase(s);
+        targetMult += busiest === 'early' ? 0.20 : (busiest === 'mid' ? 0.14 : 0.08);
+        wDrift += rand(0.08, busiest === 'early' ? 0.50 : 0.30);
+        fitDrift -= busiest === 'early' ? 2 : 1;
+        exDrift = busiest === 'early' ? -4 : (busiest === 'mid' ? -3 : -1);
+        dietDrift = busiest === 'early' ? -4 : (busiest === 'mid' ? -2 : 0);
+      } else if (s.career.isRetired || s.career.semiRetired) {
+        // 退休/半退休作息更规律，饮食改善
         targetMult = s.age >= 72 ? 0.98 : (b.fitScore >= 60 ? 1.02 : 1.12);
         wDrift += s.age >= 72 ? rand(-0.45, 0.15) : (b.fitScore >= 60 ? rand(-0.2, 0.2) : rand(0.0, 0.25));
+        exDrift = -1;
+        dietDrift = 1;
       }
       // 30~58岁久坐缺乏锻炼更容易自然发福，保持体能 >= 68 则稳定在理想体重附近
       if (s.age >= 30 && s.age <= 58 && b.fitScore < 58) targetMult += 0.12;
@@ -1076,11 +1105,15 @@
     b.weight = +clamp(b.weight + wDrift, minW, maxW).toFixed(1);
     const fitFloor = s.age < 18 ? 30 : Math.min(35, Math.round(s.stats.health * 0.35));
     b.fitScore = clamp(roundInt(b.fitScore + fitDrift), fitFloor, 100);
+    const exFloor = s.age < 18 ? 38 : 26;
+    const dietFloor = s.age < 18 ? 45 : 32;
+    b.exercise = clamp(roundInt((b.exercise ?? 50) + exDrift), Math.min(exFloor, b.exercise ?? 50), 100);
+    b.diet = clamp(roundInt((b.diet ?? 60) + dietDrift), Math.min(dietFloor, b.diet ?? 60), 100);
     b.styleBonus = clamp(roundInt((b.styleBonus || 0) - 1), 0, 30);
 
     recomputeDynamicLooks(s);
 
-    // 体型与颜值反哺健康与魅力
+    // 体型、锻炼与饮食反哺健康与魅力
     const sh = getBodyShape(s);
     if (s.age >= 18) {
       if (sh.healthMod < 0 && Math.random() < 0.45) {
@@ -1088,12 +1121,18 @@
       } else if (sh.key === 'fit' && Math.random() < 0.45) {
         s.stats.health = clamp(s.stats.health + 1, 0, 100);
       }
+      if (b.exercise >= 70 && b.diet >= 70) {
+        s.stats.health = clamp(s.stats.health + 1, 0, STAT_CAPS.health);
+        b.fitScore = clamp(b.fitScore + 1, 0, 100);
+      } else if (s.age >= 35 && s.stats.health > 30 && (b.exercise < 30 || b.diet < 35) && Math.random() < 0.28) {
+        s.stats.health = clamp(s.stats.health - 1, 25, STAT_CAPS.health);
+      }
       if (b.looks >= 82 && Math.random() < 0.35) s.stats.charm = clamp(s.stats.charm + 1, 0, 100);
       if (b.looks <= 38 && Math.random() < 0.35) s.stats.charm = clamp(s.stats.charm - 1, 10, 100);
     }
 
-    // 刷新本季日常休闲精力与彩票奖池/焦点赛事
-    s.daily.energy = s.daily.maxEnergy || 4;
+    // 刷新本季 6 点精力动态分配与彩票奖池/焦点赛事
+    refreshQuarterAP(s);
     s.lottery.quarterlyBets = 0;
     s.lottery.jackpotPool = clamp(roundInt(s.lottery.jackpotPool + rand(-6000000, 12000000)), 8000000, 120000000);
     if (SPORTS_MATCH_POOL.length) {
@@ -1205,16 +1244,22 @@
         peakLooks: baseLooks,
         peakHeight: h,
         fitScore: clamp(roundInt((s.stats ? s.stats.health : 65) * 0.72), 25, 85),
+        exercise: clamp(roundInt((s.stats ? s.stats.health : 65) * 0.68), 30, 80),
+        diet: randInt(56, 74),
         styleBonus: 0
       };
       recomputeDynamicLooks(s);
     }
+    if (typeof s.body.exercise !== 'number') s.body.exercise = clamp(roundInt((s.body.fitScore || 50) * 0.9), 25, 85);
+    if (typeof s.body.diet !== 'number') s.body.diet = 62;
 
-    // v3.0 日常休闲系统状态
+    // v3.0 / v5.3 6点精力动态调配与日常休闲系统状态
     if (!s.daily) {
       s.daily = {
-        energy: 4,
-        maxEnergy: 4,
+        energy: 5,
+        maxEnergy: 5,
+        totalAP: 6,
+        busyAP: 1,
         totalCount: 0,
         counts: {},
         cookingLv: 0,
@@ -1222,6 +1267,14 @@
         fishingBigCatch: 0,
         lastNote: ''
       };
+    }
+    if (typeof s.daily.totalAP !== 'number') s.daily.totalAP = 6;
+    if (typeof s.daily.busyAP !== 'number') s.daily.busyAP = Math.max(0, 6 - (s.daily.maxEnergy || 4));
+    if (Array.isArray(s.children)) {
+      for (const c of s.children) {
+        if (!c.direction) c.direction = c.age < 6 ? '天真活泼' : '稳步成长';
+        if (typeof c.careerBonus !== 'number') c.careerBonus = 1;
+      }
     }
     if (!s.dailyFilter) s.dailyFilter = 'all';
 
@@ -1364,18 +1417,86 @@
     return `${rel.role}${delta > 0 ? '+' : ''}${delta}`;
   }
 
+  // v5.3 创业三阶段（初期/中期/后期）判定与 6 点精力动态分配引擎
+  function getVenturePhase(v) {
+    if (!v) return { key: 'early', label: '创业初期·拓荒', short: '初期·拓荒', busyAP: 4, tone: 'badge-warning', desc: '事必躬亲极度繁忙，主业占用4/6精力' };
+    const q = v.quartersActive || v.ageQuarters || 0;
+    if (v.isIPO || q >= 20 || (v.stage || 0) >= 3) {
+      return { key: 'late', label: '创业后期·成熟', short: '后期·成熟', busyAP: 2, tone: 'badge-success', desc: '体系运转稳定分红，主业仅占2/6精力' };
+    }
+    if (q >= 8 || (v.stage || 0) >= 2) {
+      return { key: 'mid', label: '创业中期·扩张', short: '中期·扩张', busyAP: 3, tone: 'badge-primary', desc: '招兵买马高压扩张，主业占用3/6精力' };
+    }
+    return { key: 'early', label: '创业初期·拓荒', short: '初期·拓荒', busyAP: 4, tone: 'badge-warning', desc: '事必躬亲极度繁忙，主业占用4/6精力' };
+  }
+
+  function getBusiestVenturePhase(s) {
+    const list = (s && s.finance && Array.isArray(s.finance.ventures)) ? s.finance.ventures : [];
+    if (!list.length) return 'none';
+    const phases = list.map(v => getVenturePhase(v).key);
+    if (phases.includes('early')) return 'early';
+    if (phases.includes('mid')) return 'mid';
+    return 'late';
+  }
+
+  function computeQuarterAPBudget(s, lsOverride) {
+    const totalAP = 6;
+    const ls = lsOverride || (s && s.lifeStatus) || null;
+    let busyAP = 2;
+    if (ls) {
+      if (typeof ls.busyAP === 'number') busyAP = ls.busyAP;
+      else if (ls.mode === 'business') busyAP = 3;
+      else if (ls.mode === 'exam_prep') busyAP = 4;
+      else if (ls.mode === 'research') busyAP = 3;
+      else if (ls.mode === 'career') busyAP = ls.subTag === '高压疲累' ? 3 : 2;
+      else if (ls.mode === 'student') busyAP = 2;
+      else if (ls.mode === 'semi_retired') busyAP = 1;
+      else if (ls.mode === 'relax' || ls.mode === 'entertain' || ls.mode === 'childhood') busyAP = 0;
+    }
+    // 请保姆可分担家务，解放 1 点精力
+    if (s && Array.isArray(s.nannies) && s.nannies.length > 0 && busyAP > 0) {
+      busyAP = Math.max(0, busyAP - 1);
+    }
+    let freeAP = totalAP - busyAP;
+    // 长期精力值极低（<25）时，本季可支配精力再减 1 点（最低保底 1 点）
+    if (s && s.stats && typeof s.stats.energy === 'number' && s.stats.energy < 25) {
+      freeAP = Math.max(1, freeAP - 1);
+    }
+    freeAP = clamp(freeAP, 1, totalAP);
+    return { totalAP, busyAP: totalAP - freeAP, freeAP };
+  }
+
+  function refreshQuarterAP(s) {
+    if (!s) return;
+    if (!s.daily) s.daily = { energy: 5, maxEnergy: 5, totalAP: 6, busyAP: 1, totalCount: 0, counts: {}, cookingLv: 0, workoutTotal: 0, fishingBigCatch: 0, lastNote: '' };
+    const ls = computeLifeStatus(s);
+    const ap = computeQuarterAPBudget(s, ls);
+    s.daily.totalAP = ap.totalAP;
+    s.daily.busyAP = ap.busyAP;
+    s.daily.maxEnergy = ap.freeAP;
+    s.daily.energy = ap.freeAP;
+  }
+
+  function spendQuarterAP(s, cost, actionLabel = '此项安排') {
+    ensureV22State(s);
+    const cur = s.daily.energy || 0;
+    const maxE = s.daily.maxEnergy || 4;
+    const busy = s.daily.busyAP || (6 - maxE);
+    if (cur < cost) {
+      showToast(`⚡ 本季精力不足（需${cost}点，剩余 ${cur}/${maxE} 点；总6点中当前状态占用 ${busy} 点），下季自动刷新！`, 'warning');
+      return false;
+    }
+    s.daily.energy = cur - cost;
+    return true;
+  }
+
   function computeLifeStatus(s) {
     if (!s) return null;
     if (!s.flags) s.flags = {};
     const recent = s.flags.recentActionMode || '';
     const recentRem = Math.max(0, s.flags.recentActionRemain || 0);
     const hasVenture = Boolean(s.finance && ((s.finance.ventures && s.finance.ventures.length > 0) || (s.finance.entities && s.finance.entities.length > 0)));
-    const newestBizAge = hasVenture
-      ? Math.min(
-          ...((s.finance.ventures || []).map(v => v.ageQuarters || 0)),
-          ...((s.finance.entities || []).map(e => e.ageQuarters || 0))
-        )
-      : 99;
+    const busiestPhase = getBusiestVenturePhase(s);
     const isExamYear = (s.age === 14 || s.age === 15 || s.age === 17 || s.age === 18 || Boolean(s.flags && s.flags.repeatedGaokao)) && !s.flags.gaokaoDone && s.age >= 12;
     const isResearch = s.stage === 'grad' || s.stage === 'phd' || (s.career && s.career.hasJob && s.career.trackId === 'research');
     const en = typeof s.stats.energy === 'number' ? s.stats.energy : 75;
@@ -1383,55 +1504,64 @@
     let st;
     if (s.career && s.career.semiRetired && !s.career.isRetired) {
       st = {
-        mode: 'semi_retired', label: '半退休状态', subTag: '顾问悠闲', icon: '🍵', tone: 'badge-success', energyDelta: 7,
+        mode: 'semi_retired', label: '半退休状态', subTag: '顾问悠闲', icon: '🍵', tone: 'badge-success', energyDelta: 7, busyAP: 1,
         durationText: `自在半退（已 ${s.flags.statusQuarters || 1} 季）`,
-        effectTag: '精力+7/季 · 衰老减半 · 保留55%薪资',
-        desc: '告别高强度内卷转为顾问/兼职节奏，精力健康回血，支持「一年制」轻快推进'
+        effectTag: '精力+7/季 · 可支配5/6点 · 衰老减半',
+        desc: '告别高强度内卷转为顾问/兼职节奏，主业仅占1点精力，支持「一年制」轻快推进'
       };
     } else if ((recent === 'relax' && recentRem > 0) || (s.career && s.career.isRetired)) {
       const rem = (s.career && s.career.isRetired) ? 0 : recentRem;
       st = {
-        mode: 'relax', label: '放松休养', subTag: '惬意回血', icon: '🌿', tone: 'badge-success', energyDelta: 9,
+        mode: 'relax', label: '放松休养', subTag: '惬意回血', icon: '🌿', tone: 'badge-success', energyDelta: 9, busyAP: 0,
         durationText: rem > 0 ? `剩余 ${rem} 季` : '长期持续（退休）',
-        effectTag: '精力+9/季 · 健康心态回升',
-        desc: '劳逸结合养精蓄锐，每季精力+9、健康与心态稳步回升'
+        effectTag: '精力+9/季 · 可支配6/6点',
+        desc: '劳逸结合养精蓄锐，6点精力全部自由支配，健康与心态稳步回升'
       };
     } else if (recent === 'entertain' && recentRem > 0) {
       st = {
-        mode: 'entertain', label: '娱乐消遣', subTag: '畅快解压', icon: '🎮', tone: 'badge-primary', energyDelta: 5,
+        mode: 'entertain', label: '娱乐消遣', subTag: '畅快解压', icon: '🎮', tone: 'badge-primary', energyDelta: 5, busyAP: 1,
         durationText: `剩余 ${recentRem} 季`,
-        effectTag: '精力+5/季 · 心态+2 · 略分心',
-        desc: '尽情放松心情大好，每季精力+5、心态+2，但升学/工作略分心'
+        effectTag: '精力+5/季 · 可支配5/6点',
+        desc: '尽情放松心情大好，每季精力+5、心态+2，自由支配精力充沛'
       };
     } else if (hasVenture || (s.career && s.career.trackId === 'freelance')) {
-      const earlyTired = newestBizAge < 8 || en < 45;
-      const leftEarly = Math.max(1, 8 - newestBizAge);
-      st = {
-        mode: 'business',
-        label: earlyTired ? '创业初期' : '生意经营',
-        subTag: earlyTired ? '疲累攻坚' : '稳健扩张',
-        icon: earlyTired ? '🔥' : '💼',
-        tone: earlyTired ? 'badge-warning' : 'badge-primary',
-        energyDelta: earlyTired ? -7 : -3,
-        durationText: earlyTired && newestBizAge < 8 ? `初期攻坚 剩余 ${leftEarly} 季` : `持续中（已 ${s.flags.statusQuarters || 1} 季）`,
-        effectTag: earlyTired ? '精力-7/季 · 强依赖伙伴与情商' : '精力-3/季 · 生意成功率+6%',
-        desc: earlyTired ? '创业初期事必躬亲容易疲累（每季精力-7），成败强依赖情商与生意伙伴' : '生意步入正轨，每季精力-3，商业谈判与扩张成功率+6%'
-      };
+      if (busiestPhase === 'early' || (busiestPhase === 'none' && en < 45)) {
+        st = {
+          mode: 'business', label: '创业初期', subTag: '拓荒极忙', icon: '🔥', tone: 'badge-warning', energyDelta: -8, busyAP: 4,
+          durationText: `拓荒攻坚（已 ${s.flags.statusQuarters || 1} 季）`,
+          effectTag: '精力-8/季 · 主业占4/6点 · 仅余2点',
+          desc: '创业初期事必躬亲极度繁忙，主业占去4点精力，务必抽空兼顾锻炼饮食与家人'
+        };
+      } else if (busiestPhase === 'mid') {
+        st = {
+          mode: 'business', label: '创业中期', subTag: '扩张高压', icon: '📈', tone: 'badge-primary', energyDelta: -4, busyAP: 3,
+          durationText: `扩张经营（已 ${s.flags.statusQuarters || 1} 季）`,
+          effectTag: '精力-4/季 · 主业占3/6点 · 商业+6%',
+          desc: '公司步入中期扩张，招人融资节奏紧凑，主业占3点精力，商业谈判成功率+6%'
+        };
+      } else {
+        st = {
+          mode: 'business', label: '创业后期', subTag: '体系成熟', icon: '🏛️', tone: 'badge-success', energyDelta: -1, busyAP: 2,
+          durationText: `稳健运转（已 ${s.flags.statusQuarters || 1} 季）`,
+          effectTag: '精力-1/季 · 主业占2/6点 · 商业+8%',
+          desc: '企业进入成熟后期由团队协助运转，主业仅占2点精力，腾出大把时间陪伴家人养生！'
+        };
+      }
     } else if (isResearch || (recent === 'research' && recentRem > 0)) {
       st = {
-        mode: 'research', label: '潜心研究', subTag: '科研攻坚', icon: '🔬', tone: 'badge-primary', energyDelta: -4,
+        mode: 'research', label: '潜心研究', subTag: '科研攻坚', icon: '🔬', tone: 'badge-primary', energyDelta: -4, busyAP: 3,
         durationText: recent === 'research' && recentRem > 0 ? `专项攻坚 剩余 ${recentRem} 季` : `阶段持续（已 ${s.flags.statusQuarters || 1} 季）`,
-        effectTag: '研究成功率+10% · 精力-4/季',
-        desc: '深耕学术与技术攻关，研究成功率+10%，每季精力-4'
+        effectTag: '研究+10% · 主业占3/6点',
+        desc: '深耕学术与技术攻关，研究成功率+10%，每季主业占3点精力'
       };
     } else if (isExamYear || (recent === 'exam' && recentRem > 0)) {
       const targetAge = s.age <= 15 ? 15 : 18;
       const qLeft = Math.max(1, (targetAge - s.age) * 4 + (2 - (s.quarter || 1)));
       st = {
-        mode: 'exam_prep', label: '升学冲刺', subTag: '全力奋斗', icon: '📚', tone: 'badge-warning', energyDelta: -5,
+        mode: 'exam_prep', label: '升学冲刺', subTag: '全力奋斗', icon: '📚', tone: 'badge-warning', energyDelta: -5, busyAP: 4,
         durationText: isExamYear ? `距大考 剩余 ${qLeft} 季` : `备考冲刺 剩余 ${recentRem} 季`,
-        effectTag: '考试/升学+8% · 精力-5/季',
-        desc: '挑灯夜战全力冲刺，考试/升学成功率+8%，每季精力-5'
+        effectTag: '考试+8% · 主业占4/6点',
+        desc: '挑灯夜战全力冲刺，考试/升学成功率+8%，学习占用4点精力'
       };
     } else if (s.career && s.career.hasJob) {
       const tired = en < 42 || ['tech', 'pro'].includes(s.career.trackId);
@@ -1442,24 +1572,25 @@
         icon: '💼',
         tone: tired ? 'badge-warning' : 'badge-primary',
         energyDelta: tired ? -5 : -2,
+        busyAP: tired ? 3 : 2,
         durationText: `在职持续（已 ${s.flags.statusQuarters || 1} 季）`,
-        effectTag: tired ? '精力-5/季 · 建议适度放松' : '工作成功率+6% · 精力-2/季',
-        desc: tired ? '高强度节奏略显疲累（每季精力-5），注意及时放松回血' : '职场稳步上升，工作/晋升成功率+6%，每季精力-2'
+        effectTag: tired ? '精力-5/季 · 工作占3/6点' : '工作+6% · 工作占2/6点',
+        desc: tired ? '高强度节奏占用3点精力，注意分配剩余精力锻炼与陪伴身边人' : '职场稳步上升，工作占2点精力，余下4点可自由安排生活与陪伴'
       };
     } else if (s.age >= 3 && s.age <= 22) {
       st = {
-        mode: 'student', label: '学生时代', subTag: '求学成长', icon: '🎒', tone: 'badge-primary', energyDelta: 3,
+        mode: 'student', label: '学生时代', subTag: '求学成长', icon: '🎒', tone: 'badge-primary', energyDelta: 3, busyAP: 2,
         durationText: `学龄阶段（已 ${s.flags.statusQuarters || 1} 季）`,
-        effectTag: '精力+3/季 · 升学稳步积累',
-        desc: '校园黄金成长期，学习稳步积累，每季精力+3'
+        effectTag: '精力+3/季 · 学业占2/6点',
+        desc: '校园黄金成长期，学习稳步积累，每季有4点可自由支配精力'
       };
     } else {
       const qToKg = Math.max(1, (3 - s.age) * 4 + (3 - (s.quarter || 1)));
       st = {
-        mode: 'childhood', label: '婴幼启蒙', subTag: '元气成长', icon: '🍼', tone: 'badge-success', energyDelta: 6,
+        mode: 'childhood', label: '婴幼启蒙', subTag: '元气成长', icon: '🍼', tone: 'badge-success', energyDelta: 6, busyAP: 0,
         durationText: s.age < 3 ? `距入幼儿园 ${qToKg} 季` : `自在阶段（已 ${s.flags.statusQuarters || 1} 季）`,
-        effectTag: '精力+6/季 · 父母承担开销',
-        desc: '无忧无虑元气成长，每季精力+6，3岁入幼儿园起开启零花钱'
+        effectTag: '精力+6/季 · 自由6/6点',
+        desc: '无忧无虑元气成长，6点精力自由分配，3岁入幼儿园起开启零花钱'
       };
     }
 
@@ -1468,7 +1599,17 @@
       s.flags.statusKey = key;
       s.flags.statusQuarters = 1;
     }
+    const ap = computeQuarterAPBudget(s, st);
+    st.totalAP = ap.totalAP;
+    st.busyAP = ap.busyAP;
+    st.freeAP = ap.freeAP;
     s.lifeStatus = st;
+    if (s.daily) {
+      s.daily.totalAP = ap.totalAP;
+      s.daily.busyAP = ap.busyAP;
+      s.daily.maxEnergy = ap.freeAP;
+      if (s.daily.energy > ap.freeAP) s.daily.energy = ap.freeAP;
+    }
     return st;
   }
 
@@ -1712,13 +1853,11 @@
       return showToast(`本季度已与${rel.role}互动过，下季度再来吧`, 'error');
     }
     const treatCost = state.age < 18 ? 300 : (key === 'biz_partner' || key === 'inlaws' ? 3500 : 1200);
-    const energyNeed = mode === 'treat' ? 4 : 5;
-    if (state.stats.energy < energyNeed) {
-      return showToast('当前精力不足，先休息放松一下吧', 'error');
-    }
+    const energyNeed = mode === 'treat' ? 2 : 3;
     if (mode === 'treat' && state.finance.cash < treatCost) {
       return showToast(`现金不足，需 ${fmtMoney(treatCost)}`, 'error');
     }
+    if (!spendQuarterAP(state, 1, `陪伴${rel.role}`)) return;
     const beforeSnap = captureMetricsSnapshot(state);
     state.flags.relInteractUsed[key] = true;
     let gain = mode === 'treat' ? randInt(9, 14) : randInt(4, 7);
@@ -1729,8 +1868,8 @@
     const stTxt = applyStatDelta(state, { energy: -energyNeed, mood: mode === 'treat' ? 3 : 2, eq: mode === 'treat' ? 1 : 0 });
     const afterSnap = captureMetricsSnapshot(state);
     state.flags.lastDelta = diffMetrics(beforeSnap, afterSnap, `维护${rel.role}关系`);
-    addLog(state, '人际往来', `${mode === 'treat' ? '请客走动' : '约聊谈心'} · ${rel.role}(${rel.name})`, `你抽空与${rel.name}深入交流，关系显著升温！`, [relTxt, stTxt].filter(Boolean).join(' · '));
-    showToast(`${relTxt} · ${stTxt}`, 'success');
+    addLog(state, '人际往来', `${mode === 'treat' ? '请客走动' : '约聊谈心'} · ${rel.role}(${rel.name})`, `你抽出1点精力陪伴${rel.name}深入交流，关系显著升温！`, [relTxt, stTxt, '精力-1点'].filter(Boolean).join(' · '));
+    showToast(`${relTxt} · 消耗1点本季精力（余${state.daily.energy}/${state.daily.maxEnergy}）`, 'success');
     autoSave(state);
     render();
   }
@@ -2520,23 +2659,31 @@
       }
     }
 
-    // 自己随机疾病与自然寿命风险（非固定活到100岁）
+    // 自己随机疾病与自然寿命风险（与健康、锻炼、饮食深度挂钩，非固定活到100岁）
     if (s.age >= 18) {
-      const semiFactor = (s.career && s.career.semiRetired) ? 0.55 : 1.0;
-      const illProb = ((s.age >= 60 ? 0.11 : (s.age >= 40 ? 0.055 : 0.025)) + (s.stats.health < 45 ? 0.06 : 0)) * semiFactor;
+      const semiFactor = (s.career && s.career.semiRetired) ? 0.62 : 1.0;
+      const exVal = s.body && typeof s.body.exercise === 'number' ? s.body.exercise : 50;
+      const dietVal = s.body && typeof s.body.diet === 'number' ? s.body.diet : 60;
+      const lifeScore = (exVal + dietVal) / 2;
+      const lifeMult = lifeScore >= 72 ? 0.58 : (lifeScore >= 52 ? 0.95 : (lifeScore >= 35 ? 1.18 : 1.38));
+      const baseIll = (s.age >= 60 ? 0.105 : (s.age >= 40 ? 0.052 : 0.024)) + (s.stats.health < 45 ? 0.055 : (s.stats.health >= 78 ? -0.015 : 0));
+      const illProb = clamp(baseIll * semiFactor * lifeMult, 0.006, 0.42);
       if (Math.random() < illProb) {
-        const severe = s.age >= 48 && Math.random() < 0.25;
+        const severeProb = clamp(0.22 * lifeMult + (s.stats.health < 40 ? 0.12 : 0), 0.08, 0.55);
+        const severe = s.age >= 48 && Math.random() < severeProb;
         const cost = severe ? roundInt(rand(18000, 75000)) : roundInt(rand(2500, 12000));
         if (s.finance.cash >= cost) s.finance.cash -= cost;
         const hLoss = severe ? randInt(10, 18) : randInt(4, 8);
         s.stats.health = clamp(s.stats.health - hLoss, severe ? 0 : 5, STAT_CAPS.health);
         s.stats.mood = clamp(s.stats.mood - (severe ? 8 : 3), 0, STAT_CAPS.mood);
+        const habitTip = (exVal < 40 || dietVal < 40) ? `（当前锻炼${exVal}/饮食${dietVal}偏低，医生强烈建议加强运动与健康饮食）` : '';
         addLog(s, severe ? '重疾预警' : '突发疾病', severe ? '突发重疾入院抢救' : '身体不适就医调理',
-          severe ? `突如其来的重病让你在鬼门关走了一遭，医疗费 ${fmtMoney(cost)}，健康大跌！` : `劳累引发急病就医花费 ${fmtMoney(cost)}，医生叮嘱注意作息。`,
+          severe ? `突如其来的重病让你在鬼门关走了一遭，医疗费 ${fmtMoney(cost)}，健康大跌！${habitTip}` : `急病就医花费 ${fmtMoney(cost)}，医生叮嘱规律作息。${habitTip}`,
           `健康-${hLoss} · -${fmtMoneyShort(cost)}`);
       }
       if (s.age >= 62) {
-        const mortProb = Math.max(0, (s.age - 62) * 0.0038 + (s.stats.health < 35 ? 0.055 : (s.stats.health < 55 ? 0.015 : 0))) * (hasItem(s, 'elder_vip') ? 0.65 : 1.0) * semiFactor;
+        const baseMort = (s.age - 62) * 0.0036 + (s.stats.health < 35 ? 0.052 : (s.stats.health < 55 ? 0.016 : (s.stats.health >= 78 ? -0.01 : 0)));
+        const mortProb = Math.max(0, baseMort) * (hasItem(s, 'elder_vip') ? 0.65 : 1.0) * semiFactor * lifeMult;
         if (Math.random() < mortProb) {
           s.stats.health = 0;
         }
@@ -5388,7 +5535,12 @@
     }
     if (act.thought) extraNotes.push(`思想：${act.thought}`);
     const statTxt = applyStatDelta(state, statChanges);
-    const bodyTxt = adjustBody(state, fx);
+    const bodyFx = { ...fx };
+    if (act.cat === 'fitness' || act.cat === 'outdoor') bodyFx.exercise = (bodyFx.exercise || 0) + (act.cat === 'fitness' ? 12 : 10);
+    else if (act.cat === 'cooking') bodyFx.diet = (bodyFx.diet || 0) + 12;
+    else if (act.cat === 'travel' || act.cat === 'park' || act.cat === 'fishing') { bodyFx.exercise = (bodyFx.exercise || 0) + 4; bodyFx.diet = (bodyFx.diet || 0) + 3; }
+    else if (act.cat === 'party' || act.cat === 'gaming') { bodyFx.diet = (bodyFx.diet || 0) - 4; bodyFx.exercise = (bodyFx.exercise || 0) - 2; }
+    const bodyTxt = adjustBody(state, bodyFx);
     recomputeDynamicLooks(state);
     if (['movie', 'gaming', 'amusement', 'fishing'].includes(act.cat)) {
       const bt = adjustRelation(state, 'bestie', 2, `一起${act.name}玩得很开心`);
@@ -5748,20 +5900,24 @@
     if (!p) return;
     if (act === 'date') {
       if (state.finance.cash < 2000) return showToast('约会需¥2,000', 'error');
+      if (!spendQuarterAP(state, 1, '浪漫约会')) return;
       state.finance.cash -= 2000; p.affection = clamp(p.affection + randInt(7, 13), 0, 100); applyStatDelta(state, { mood: 5, energy: -2 });
-      showToast(`浪漫约会！感情值升至 ${p.affection}`, 'success');
+      showToast(`浪漫约会（精力-1点）！感情值升至 ${p.affection}`, 'success');
     } else if (act === 'travel') {
       if (state.finance.cash < 8000) return showToast('甜蜜出游需¥8,000', 'error');
-      state.finance.cash -= 8000; p.affection = clamp(p.affection + randInt(12, 18), 0, 100); p.support = clamp(p.support + 3, 0, 100); applyStatDelta(state, { mood: 8, health: 2, energy: 6 });
-      showToast(`与${p.name}甜蜜短途旅行，感情与支持度大涨！`, 'success');
+      if (!spendQuarterAP(state, 2, '甜蜜出游')) return;
+      state.finance.cash -= 8000; p.affection = clamp(p.affection + randInt(12, 18), 0, 100); p.support = clamp(p.support + 3, 0, 100); applyStatDelta(state, { mood: 8, health: 2, energy: 6 }); adjustBody(state, { exercise: 4, diet: 3 });
+      showToast(`与${p.name}甜蜜短途旅行（精力-2点），感情与支持度大涨！`, 'success');
     } else if (act === 'deep_talk') {
+      if (!spendQuarterAP(state, 1, '交心沟通')) return;
       p.affection = clamp(p.affection + randInt(4, 8), 0, 100); p.support = clamp(p.support + 2, 0, 100); applyStatDelta(state, { mood: 4, eq: 1, energy: -3 });
-      showToast(`与${p.name}交心长谈，彼此更理解了！`, 'success');
+      showToast(`与${p.name}交心长谈（精力-1点），彼此更理解了！`, 'success');
     } else if (act === 'help_career') {
       if (state.finance.cash < 5000) return showToast('支持事业需准备¥5,000', 'error');
+      if (!spendQuarterAP(state, 1, '支持伴侣事业')) return;
       state.finance.cash -= 5000; p.support = clamp(p.support + 5, 0, 100); p.affection = clamp(p.affection + 6, 0, 100);
       p.quarterlyIncome = roundInt(p.quarterlyIncome * 1.08);
-      showToast(`全力支持${p.name}充电升职，对方年入涨至 ${fmtMoneyShort(p.quarterlyIncome * 4)}！`, 'success');
+      showToast(`全力支持${p.name}充电升职（精力-1点），对方年入涨至 ${fmtMoneyShort(p.quarterlyIncome * 4)}！`, 'success');
     } else if (act === 'gift') {
       if (state.finance.cash < 12000) return showToast('精选礼物需¥1.2万', 'error');
       state.finance.cash -= 12000; p.affection = clamp(p.affection + randInt(14, 22), 0, 100); p.support = clamp(p.support + 3, 0, 100);
@@ -5811,6 +5967,88 @@
     }
     checkAchievements(state); autoSave(state); render();
   }
+
+  // v5.3 老年父母性格听劝率判定（不同性格决定老了之后听不听你的建议）
+  function getParentComplianceRate(s) {
+    if (!s || !s.parents) return 60;
+    const traitBase = {
+      open: 82, gentle: 78, optimist: 74, warm_busy: 64,
+      pragmatic: 52, anxious: 46, strict: 40, strong: 32
+    };
+    const scores = [];
+    if (s.parents.fatherAlive && s.parents.fatherTrait) scores.push(traitBase[s.parents.fatherTrait.key] ?? 58);
+    if (s.parents.motherAlive && s.parents.motherTrait) scores.push(traitBase[s.parents.motherTrait.key] ?? 58);
+    const avgBase = scores.length ? (scores.reduce((a, b) => a + b, 0) / scores.length) : 58;
+    const relMod = ((s.parents.relation || 65) - 60) * 0.35;
+    const eqMod = ((s.stats && s.stats.eq ? s.stats.eq : 55) - 55) * 0.25;
+    return clamp(Math.round(avgBase + relMod + eqMod), 18, 94);
+  }
+
+  function getParentRefusalLine(s, topic) {
+    const keys = [];
+    if (s.parents.fatherAlive && s.parents.fatherTrait) keys.push(s.parents.fatherTrait.key);
+    if (s.parents.motherAlive && s.parents.motherTrait) keys.push(s.parents.motherTrait.key);
+    if (keys.includes('strong') || keys.includes('strict')) {
+      return topic === 'livein'
+        ? '「我自己在老屋住得自在，用不着你安排！」（性格强势/重规，婉拒了你的提议）'
+        : '「我吃过的盐比你吃过的米还多，身子骨硬朗得很，少管我！」';
+    }
+    if (keys.includes('pragmatic')) {
+      return topic === 'checkup'
+        ? '「医院做个检查动辄好几千，没病别瞎花冤枉钱！」（务实节俭，舍不得花钱）'
+        : '「老房子住着省钱又清静，搬过去水电物业都贵！」';
+    }
+    if (keys.includes('anxious')) {
+      return topic === 'scam'
+        ? '「养生群里张教授讲得头头是道，人家比你懂保养！」（听信养生群，一时劝不动）'
+        : '「去医院查出毛病更吓人，我心里有数，你别瞎操心了！」';
+    }
+    return '二老笑着摆摆手，暂时还是习惯按自己的老办法过日子，下次再耐心劝劝吧。';
+  }
+
+  function adviseParents(topic) {
+    if (!state.parents.fatherAlive && !state.parents.motherAlive) return;
+    const maxPAge = Math.max(state.parents.fatherAlive ? state.parents.fatherAge : 0, state.parents.motherAlive ? state.parents.motherAge : 0);
+    if (maxPAge < 60) return showToast('父母年满60岁后解锁老年健康与生活劝导', 'warning');
+    const curQ = state.age * 4 + state.quarter;
+    if (state.flags.parentAdviseQ === curQ) return showToast('本季度已劝导过父母，给二老一点消化时间吧', 'warning');
+    if (topic === 'checkup' && state.finance.cash < 3000) return showToast('安排全面体检需准备¥3,000', 'error');
+    if (!spendQuarterAP(state, 1, '耐心劝导父母')) return;
+
+    state.flags.parentAdviseQ = curQ;
+    const rate = getParentComplianceRate(state);
+    const listened = Math.random() * 100 < rate;
+    if (listened) {
+      if (topic === 'checkup') {
+        state.finance.cash -= 3000;
+        state.parents.health = clamp((state.parents.health || 70) + randInt(8, 13), 0, 100);
+        state.parents.relation = clamp(state.parents.relation + 5, 0, 100);
+        addLog(state, '孝心劝导', `父母听劝完成全面体检（听劝率${rate}%）`, '及早调理了血压血脂隐患，二老身体硬朗了许多！');
+        showToast(`✅ 父母听劝去体检了（${rate}%）！父母健康大幅提升`, 'success');
+      } else if (topic === 'scam') {
+        state.parents.relation = clamp(state.parents.relation + 4, 0, 100);
+        const saved = roundInt(rand(8000, 26000));
+        state.origin.familyAssets = (state.origin.familyAssets || 0) + saved;
+        addLog(state, '防骗成功', `成功劝退保健品骗局（听劝率${rate}%）`, `父母听进你的话退掉了高价“神药”，守住家庭养老钱 ${fmtMoney(saved)}！`);
+        showToast(`✅ 劝退保健品骗局成功（${rate}%）！保住家庭积蓄 ${fmtMoneyShort(saved)}`, 'success');
+      } else {
+        state.parents.health = clamp((state.parents.health || 70) + randInt(5, 9), 0, 100);
+        state.parents.relation = clamp(state.parents.relation + 3, 0, 100);
+        adjustBody(state, { diet: 3, exercise: 3 });
+        addLog(state, '孝心劝导', `父母接受清淡饮食与散步建议（听劝率${rate}%）`, '二老开始早晚散步、少油少盐，精气神肉眼可见变好！');
+        showToast(`✅ 父母欣然采纳养生建议（${rate}%）！健康+`, 'success');
+      }
+      applyStatDelta(state, { mood: 4, eq: 1 });
+    } else {
+      const line = getParentRefusalLine(state, topic);
+      state.parents.relation = clamp(state.parents.relation - 2, 0, 100);
+      applyStatDelta(state, { mood: -2 });
+      addLog(state, '代际沟通', `劝导父母未果（听劝率${rate}%）`, line);
+      showToast(`😅 父母没听你的（${rate}%）：${line}`, 'warning');
+    }
+    autoSave(state); render();
+  }
+
   function visitParents(giveMoney) {
     if (!state.parents.fatherAlive && !state.parents.motherAlive) return;
     if (giveMoney) {
@@ -5822,9 +6060,11 @@
       state.stats.mood = clamp(state.stats.mood + 5, 0, STAT_CAPS.mood);
       showToast('孝敬父母¥1万（已汇入父母资产），二老笑得合不拢嘴！', 'success');
     } else {
+      if (!spendQuarterAP(state, 1, '回家陪伴父母')) return;
       state.parents.relation = clamp(state.parents.relation + 5, 0, 100);
-      applyStatDelta(state, { mood: 3, energy: -3 });
-      showToast('回家吃了顿家常菜，心里暖洋洋。', 'success');
+      applyStatDelta(state, { mood: 3, energy: -2 });
+      adjustBody(state, { diet: 4 });
+      showToast(`回家吃了顿家常菜（精力-1点，饮食+4），心里暖洋洋。`, 'success');
     }
     autoSave(state); render();
   }
@@ -5832,10 +6072,21 @@
     if (!state.parents.fatherAlive && !state.parents.motherAlive) return;
     if (!state.parents.livingWith) {
       if (state.assets.houses.length === 0) return showToast('需先拥有自住房才方便接父母同住照顾孙辈', 'warning');
+      const maxPAge = Math.max(state.parents.fatherAlive ? state.parents.fatherAge : 0, state.parents.motherAlive ? state.parents.motherAge : 0);
+      if (maxPAge >= 60) {
+        const rate = getParentComplianceRate(state);
+        if (Math.random() * 100 >= rate) {
+          const line = getParentRefusalLine(state, 'livein');
+          addLog(state, '家庭沟通', `接父母同住遭婉拒（听劝率${rate}%）`, line);
+          showToast(`😅 父母暂不愿搬来（听劝率${rate}%）：${line}`, 'warning');
+          autoSave(state); render();
+          return;
+        }
+      }
       state.parents.livingWith = true;
       state.parents.relation = clamp(state.parents.relation + 8, 0, 100);
       addLog(state, '家庭同住', '接父母搬来一起住', '长辈帮忙照看孩子、彼此照应（偶尔也可能有生活观念小摩擦）。');
-      showToast('🏡 已接父母搬来同住！可照看家人与孩子', 'success');
+      showToast('🏡 父母欣然同意搬来同住！可照看家人与孩子', 'success');
     } else {
       state.parents.livingWith = false;
       state.parents.relation = clamp(state.parents.relation - 3, 0, 100);
@@ -5875,25 +6126,57 @@
   function accompanyChild(childId, mode = 'study') {
     const c = state.children.find(x => x.id === childId);
     if (!c) return;
+    if (!c.direction) c.direction = '稳步成长';
+    const apCost = mode === 'travel' ? 2 : 1;
+    if (mode === 'travel' && state.finance.cash < 5000) return showToast('亲子出游需¥5,000', 'error');
+    if (mode === 'interest' && state.finance.cash < 2000) return showToast('兴趣特长启蒙需¥2,000', 'error');
+    if (mode === 'finance' && c.age < 10) return showToast('孩子满10岁后解锁财商与独立观引导', 'warning');
+    if (mode === 'career_guide' && c.age < 16) return showToast('孩子满16岁后解锁升学择业方向规划', 'warning');
+    if (!spendQuarterAP(state, apCost, `陪伴引导${c.name}`)) return;
+
     if (mode === 'travel') {
-      if (state.finance.cash < 5000) return showToast('亲子出游需¥5,000', 'error');
       state.finance.cash -= 5000;
-      c.bond = clamp(c.bond + 10, 0, 100); c.happiness = clamp(c.happiness + 10, 0, 100); c.health = clamp(c.health + 3, 0, 100);
-      applyStatDelta(state, { mood: 6, energy: 4 });
-      showToast(`带 ${c.name} 亲子旅游，笑容满面！`, 'success');
+      c.bond = clamp(c.bond + 12, 0, 100); c.happiness = clamp(c.happiness + 12, 0, 100); c.health = clamp(c.health + 4, 0, 100);
+      c.direction = '眼界开阔';
+      applyStatDelta(state, { mood: 6, energy: 3 });
+      adjustBody(state, { exercise: 5, diet: 2 });
+      showToast(`带 ${c.name} 亲子看世界（精力-2点），眼界大开、笑容满面！`, 'success');
     } else if (mode === 'sport') {
-      c.health = clamp(c.health + 5, 0, 100); c.happiness = clamp(c.happiness + 6, 0, 100); c.bond = clamp(c.bond + 5, 0, 100);
+      c.health = clamp(c.health + 6, 0, 100); c.happiness = clamp(c.happiness + 6, 0, 100); c.bond = clamp(c.bond + 6, 0, 100);
+      if (['沉迷屏幕', '略显贪玩'].includes(c.direction)) c.direction = '阳光自律';
       applyStatDelta(state, { health: 2, energy: -2, mood: 3 });
-      showToast(`陪 ${c.name} 户外运动，体格棒棒！`, 'success');
+      adjustBody(state, { exercise: 7, fit: 3 });
+      showToast(`陪 ${c.name} 户外强身（精力-1点，自己锻炼+7），体格棒棒！`, 'success');
     } else if (mode === 'talk') {
-      c.bond = clamp(c.bond + 8, 0, 100); c.happiness = clamp(c.happiness + 6, 0, 100);
-      applyStatDelta(state, { mood: 4, eq: 1, energy: -2 });
-      showToast(`和 ${c.name} 成长谈心，心更贴近了！`, 'success');
+      c.bond = clamp(c.bond + 9, 0, 100); c.happiness = clamp(c.happiness + 7, 0, 100);
+      if (['青春叛逆', '沉迷屏幕', '略显贪玩'].includes(c.direction)) c.direction = '心态阳光';
+      applyStatDelta(state, { mood: 4, eq: 2, energy: -2 });
+      showToast(`和 ${c.name} 深度谈心疏导（精力-1点），成功引导孩子走向正轨！`, 'success');
+    } else if (mode === 'interest') {
+      state.finance.cash -= 2000;
+      c.intellect = clamp(c.intellect + 2, 0, 96); c.happiness = clamp(c.happiness + 7, 0, 100); c.bond = clamp(c.bond + 7, 0, 100);
+      c.direction = '热爱探索';
+      applyStatDelta(state, { mood: 4, energy: -2 });
+      showToast(`带 ${c.name} 探索艺术/科创兴趣（精力-1点），孩子眼里闪着光！`, 'success');
+    } else if (mode === 'finance') {
+      c.intellect = clamp(c.intellect + 2, 0, 96); c.bond = clamp(c.bond + 6, 0, 100);
+      c.careerBonus = Math.min(1.45, +((c.careerBonus || 1) + 0.06).toFixed(2));
+      c.direction = '独立理智';
+      applyStatDelta(state, { eq: 1, mood: 3, energy: -2 });
+      showToast(`给 ${c.name} 做财商与独立观启蒙（精力-1点），未来收入潜力提升！`, 'success');
+    } else if (mode === 'career_guide') {
+      c.intellect = clamp(c.intellect + 3, 0, 96); c.bond = clamp(c.bond + 7, 0, 100);
+      c.careerBonus = Math.min(1.5, +((c.careerBonus || 1) + 0.08).toFixed(2));
+      c.direction = '目标清晰';
+      if (c.annualIncome > 0) c.annualIncome = roundInt(c.annualIncome * 1.08);
+      applyStatDelta(state, { eq: 1, mood: 4, energy: -2 });
+      showToast(`为 ${c.name} 剖析升学择业与行业赛道（精力-1点），少走十年弯路！`, 'success');
     } else {
-      c.bond = clamp(c.bond + 6, 0, 100); c.happiness = clamp(c.happiness + 4, 0, 100);
-      if (c.age <= 18) c.intellect = clamp(c.intellect + 2, 0, 95);
-      applyStatDelta(state, { mood: 3, energy: -3 });
-      showToast(`陪伴辅导 ${c.name} 学习成长，亲密度 ${c.bond}！`, 'success');
+      c.bond = clamp(c.bond + 6, 0, 100); c.happiness = clamp(c.happiness + 3, 0, 100);
+      if (c.age <= 18) c.intellect = clamp(c.intellect + 3, 0, 96);
+      c.direction = '自律上进';
+      applyStatDelta(state, { mood: 3, energy: -2 });
+      showToast(`陪伴辅导 ${c.name} 立规矩抓学业（精力-1点），方向转为「自律上进」！`, 'success');
     }
     autoSave(state); render();
   }
@@ -6656,6 +6939,7 @@
                   <strong class="text-sm">当前状态：${escapeHtml(s.lifeStatus.label)} · ${escapeHtml(s.lifeStatus.subTag)}</strong>
                 </div>
                 <div class="flex flex-wrap items-center gap-1">
+                  <span class="badge ${s.daily && s.daily.energy > 0 ? 'badge-primary' : 'badge-warning'}">⚡ 本季精力 ${s.daily ? s.daily.energy : 0}/${s.daily ? s.daily.maxEnergy : 6}（总6·状态占${s.daily ? s.daily.busyAP : 0}）</span>
                   <span class="badge ${s.lifeStatus.tone}">⏱ ${escapeHtml(s.lifeStatus.durationText || '持续中')}</span>
                   <span class="badge badge-muted">${escapeHtml(s.lifeStatus.effectTag || '')}</span>
                 </div>
@@ -6712,7 +6996,7 @@
             </div>
           </div>
 
-          <!-- v3.1 动态身高·体重·BMI体型·颜值·体能状态条（含实时增减标注） -->
+          <!-- v3.1/v5.3 动态身高·体重·BMI体型·颜值·体能·锻炼·饮食状态条 -->
           <div class="body-strip">
             <div class="body-chip tabular">
               <span class="muted">📏 身高</span>
@@ -6738,6 +7022,14 @@
                 <strong class="${b.fitScore >= 65 ? 'text-success' : ''}">${b.fitScore}</strong>
                 ${renderDeltaPill(ld.fitScore, { min: 1 })}
               </span>
+            </button>
+            <button onclick="window.LIFE.jumpTo('shop','daily')" class="body-chip tabular" style="cursor:pointer;text-align:left;" title="锻炼度直接影响生病概率与寿命长短">
+              <span class="muted">🏃 锻炼</span>
+              <strong class="${(b.exercise ?? 50) >= 70 ? 'text-success' : ((b.exercise ?? 50) < 35 ? 'text-error' : '')}">${b.exercise ?? 50}</strong>
+            </button>
+            <button onclick="window.LIFE.jumpTo('shop','daily')" class="body-chip tabular" style="cursor:pointer;text-align:left;" title="饮食健康度直接影响慢病风险与寿命长短">
+              <span class="muted">🥗 饮食</span>
+              <strong class="${(b.diet ?? 60) >= 70 ? 'text-success' : ((b.diet ?? 60) < 35 ? 'text-error' : '')}">${b.diet ?? 60}</strong>
             </button>
           </div>
 
@@ -7499,13 +7791,14 @@
                   const fundP = getVentureActionProb(s, v, 'fundraise');
                   const moProfit = roundInt((v.lastProfit || v.quarterlyProfit || 0) / 3);
                   const yrProfit = roundInt((v.lastProfit || v.quarterlyProfit || 0) * 4);
+                  const vPhase = getVenturePhase(v);
                   return `
                     <div class="quote-card text-xs">
                       <div class="flex flex-wrap justify-between gap-2">
-                        <div class="flex flex-wrap items-center gap-1"><strong class="text-base">${escapeHtml(v.name)}</strong><span class="badge badge-primary">${v.industry}</span><span class="badge badge-warning">${stages[v.stage]}</span>${usedQ ? '<span class="badge badge-muted">本季已操作</span>' : ''}</div>
+                        <div class="flex flex-wrap items-center gap-1"><strong class="text-base">${escapeHtml(v.name)}</strong><span class="badge badge-primary">${v.industry}</span><span class="badge ${vPhase.tone}">${vPhase.short}</span><span class="badge badge-muted">${stages[v.stage]}</span>${usedQ ? '<span class="badge badge-muted">本季已操作</span>' : ''}</div>
                         <div class="tabular">估值 <strong class="text-primary">${fmtMoney(v.valuation)}</strong> · 持股${v.equity}%</div>
                       </div>
-                      <div class="muted tabular">运营 ${v.quartersActive} 季 · ${v.fundedRound} 轮融资 · <strong class="${moProfit >= 0 ? 'text-success' : 'text-error'}">月均 ${moProfit >= 0 ? '+' : ''}${fmtMoneyShort(moProfit)} / 年化 ${yrProfit >= 0 ? '+' : ''}${fmtMoneyShort(yrProfit)}</strong></div>
+                      <div class="muted tabular">运营 ${v.quartersActive} 季 · ${vPhase.desc} · ${v.fundedRound} 轮融资 · <strong class="${moProfit >= 0 ? 'text-success' : 'text-error'}">月均 ${moProfit >= 0 ? '+' : ''}${fmtMoneyShort(moProfit)} / 年化 ${yrProfit >= 0 ? '+' : ''}${fmtMoneyShort(yrProfit)}</strong></div>
                       <div class="flex flex-wrap gap-2">
                         <button onclick="window.LIFE.ventureAction('${v.id}','invest')" ${usedQ ? 'disabled' : ''} class="btn btn-primary btn-sm">扩产(${fmtMoneyShort(invCost)}·${invP}%)</button>
                         <button onclick="window.LIFE.ventureAction('${v.id}','marketing')" ${usedQ ? 'disabled' : ''} class="btn btn-ghost btn-sm">📣 营销(${fmtMoneyShort(mktCost)}·${mktP}%)</button>
@@ -8005,7 +8298,10 @@
               <h3 class="text-base font-bold" style="margin:0;">👥 人际关系表</h3>
               <div class="text-xs muted">事件抉择、生意盈亏与日常往来都会影响关系；危机时可消耗关系「请人帮忙」</div>
             </div>
-            <span class="badge badge-primary">已结识 ${relList.length} 组关系</span>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="badge ${s.daily && s.daily.energy > 0 ? 'badge-primary' : 'badge-warning'}">⚡ 本季余 ${s.daily ? s.daily.energy : 0}/${s.daily ? s.daily.maxEnergy : 6} 点精力</span>
+              <span class="badge badge-muted">已结识 ${relList.length} 组关系</span>
+            </div>
           </div>
           <div class="rel-grid text-xs">
             ${relList.map(r => {
@@ -8025,8 +8321,8 @@
                   </div>
                   <div class="muted truncate" style="font-size:11px;">近况：${escapeHtml(r.lastNote || '保持联系')}</div>
                   <div class="flex gap-1.5 pt-0.5">
-                    <button onclick="window.LIFE.interactRelation('${r.id}','chat')" ${used ? 'disabled' : ''} class="btn btn-ghost btn-xs flex-1">${used ? '本季已互动' : '💬 约聊(精力-5)'}</button>
-                    <button onclick="window.LIFE.interactRelation('${r.id}','treat')" ${used || s.finance.cash < tc ? 'disabled' : ''} class="btn btn-primary btn-xs flex-1">🎁 走动(-${fmtMoneyShort(tc)})</button>
+                    <button onclick="window.LIFE.interactRelation('${r.id}','chat')" ${used ? 'disabled' : ''} class="btn btn-ghost btn-xs flex-1">${used ? '本季已互动' : '💬 陪伴(⚡-1)'}</button>
+                    <button onclick="window.LIFE.interactRelation('${r.id}','treat')" ${used || s.finance.cash < tc ? 'disabled' : ''} class="btn btn-primary btn-xs flex-1">🎁 走动(⚡-1·${fmtMoneyShort(tc)})</button>
                   </div>
                 </div>
               `;
@@ -8035,6 +8331,11 @@
         </div>
 
         <div class="card p-4 space-y-3 text-xs">
+          ${(() => {
+            const maxPAge = Math.max(s.parents.fatherAlive ? s.parents.fatherAge : 0, s.parents.motherAlive ? s.parents.motherAge : 0);
+            const compRate = getParentComplianceRate(s);
+            const advUsed = s.flags && s.flags.parentAdviseQ === (s.age * 4 + s.quarter);
+            return `
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
               <div class="flex flex-wrap items-center gap-1.5">
@@ -8043,6 +8344,7 @@
                 <span class="badge ${s.parents.health >= 65 ? 'badge-success' : (s.parents.health >= 40 ? 'badge-warning' : 'badge-error')}">健康 ${s.parents.health || 75}</span>
                 <span class="badge badge-primary tabular">资产 ${fmtMoneyShort(s.origin.familyAssets || 0)}</span>
                 ${s.parents.livingWith ? '<span class="badge badge-success">已同住</span>' : ''}
+                ${anyParent && maxPAge >= 60 ? `<span class="badge ${compRate >= 65 ? 'badge-success' : (compRate >= 45 ? 'badge-warning' : 'badge-error')}">老年听劝率 ${compRate}%</span>` : ''}
               </div>
               <div class="muted mt-1">
                 父：${s.parents.fatherAlive ? `${s.parents.fatherAge}岁 ${s.origin.fatherJob}${s.parents.fatherTrait ? `（${s.parents.fatherTrait.name}）` : ''}` : '已故'} ｜
@@ -8057,12 +8359,24 @@
             </div>
             ${anyParent ? `
               <div class="flex flex-wrap gap-1.5">
-                <button onclick="window.LIFE.visitParents(false)" class="btn btn-ghost btn-sm">回家探望</button>
+                <button onclick="window.LIFE.visitParents(false)" class="btn btn-ghost btn-sm">回家陪伴(⚡-1)</button>
                 <button onclick="window.LIFE.visitParents(true)" ${s.finance.cash < 10000 ? 'disabled' : ''} class="btn btn-primary btn-sm">孝敬¥1万</button>
                 ${s.age >= 20 ? `<button onclick="window.LIFE.toggleParentsLiveIn()" class="btn btn-ghost btn-sm">${s.parents.livingWith ? '安排分住' : '接来同住'}</button>` : ''}
               </div>
             ` : ''}
           </div>
+          ${anyParent && maxPAge >= 60 ? `
+            <div class="divider-t space-y-1.5">
+              <div class="muted">👵 老年沟通（按父母性格+亲密+情商判定，当前听劝率 <strong>${compRate}%</strong>；强势/严厉/节俭性格常不听劝）</div>
+              <div class="flex flex-wrap gap-1.5">
+                <button onclick="window.LIFE.adviseParents('checkup')" ${advUsed ? 'disabled' : ''} class="btn btn-ghost btn-xs">🏥 劝全面体检(¥3千·⚡-1)</button>
+                <button onclick="window.LIFE.adviseParents('scam')" ${advUsed ? 'disabled' : ''} class="btn btn-ghost btn-xs">🛡️ 劝防保健品骗局(⚡-1)</button>
+                <button onclick="window.LIFE.adviseParents('lifestyle')" ${advUsed ? 'disabled' : ''} class="btn btn-ghost btn-xs">🥗 劝清淡饮食散步(⚡-1)</button>
+              </div>
+            </div>
+          ` : ''}
+            `;
+          })()}
           ${s.age >= 20 ? `
             <div class="divider-t flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -8153,16 +8467,27 @@
     return `
       <div class="space-y-4">
         <div class="card p-4 flex flex-wrap justify-between items-center gap-2 text-xs">
-          <div><strong class="text-sm">👶 子女养育与成长</strong> <span class="muted">当前房产学区加成 <strong class="text-primary">+${sb}</strong></span></div>
-          ${s.romance.status === 'married' && s.children.length < 3 ? `<button onclick="window.LIFE.partnerInteract('baby')" class="btn btn-primary btn-sm">+ 备孕生娃(¥1.8万)</button>` : ''}
+          <div><strong class="text-sm">👶 子女养育与成长引导</strong> <span class="muted">学区加成 <strong class="text-primary">+${sb}</strong> · 家长引导消耗本季精力</span></div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="badge ${s.daily && s.daily.energy > 0 ? 'badge-primary' : 'badge-warning'}">⚡ 本季余 ${s.daily ? s.daily.energy : 0}/${s.daily ? s.daily.maxEnergy : 6} 点精力</span>
+            ${s.romance.status === 'married' && s.children.length < 3 ? `<button onclick="window.LIFE.partnerInteract('baby')" class="btn btn-primary btn-sm">+ 备孕生娃(¥1.8万)</button>` : ''}
+          </div>
         </div>
         ${s.children.length === 0 ? `<div class="card p-5 text-center space-y-2"><div class="text-2xl">🍼</div><div class="font-bold">目前还没有孩子</div><div class="text-xs muted">结婚后可备孕迎来宝宝，全程见证上学、高考、成家与养老反哺！</div></div>` : `
           <div class="grid grid-auto-2 gap-3">
-            ${s.children.map(c => `
+            ${s.children.map(c => {
+              const dir = c.direction || '稳步成长';
+              const dirWarn = ['沉迷屏幕', '略显贪玩', '青春叛逆'].includes(dir);
+              return `
               <div class="card p-4 space-y-3 text-xs">
                 <div class="flex justify-between gap-2">
                   <div>
-                    <div class="flex flex-wrap items-center gap-1"><strong class="text-base">${escapeHtml(c.name)}</strong><span class="badge badge-muted">${c.gender}·${c.age}岁</span><span class="badge badge-primary">${c.talent}</span></div>
+                    <div class="flex flex-wrap items-center gap-1">
+                      <strong class="text-base">${escapeHtml(c.name)}</strong>
+                      <span class="badge badge-muted">${c.gender}·${c.age}岁</span>
+                      <span class="badge badge-primary">${c.talent}</span>
+                      <span class="badge ${dirWarn ? 'badge-warning' : 'badge-success'}">方向：${escapeHtml(dir)}</span>
+                    </div>
                     <div class="muted mt-1">${c.age < 22 ? `学业：${c.eduLevel}` : `${c.eduLevel} · ${c.careerTitle || '就业中'}`}${c.married ? ' · 💍已婚' : ''}${c.hasGrandchild ? ' · 👶有孙辈' : ''}</div>
                   </div>
                   ${c.annualIncome > 0 ? `<div class="text-right tabular"><div class="muted">年入</div><strong class="text-success">${fmtMoney(c.annualIncome)}</strong></div>` : ''}
@@ -8183,15 +8508,22 @@
                     </div>
                   </div>
                 ` : ''}
-                <div class="flex flex-wrap gap-1.5">
-                  <button onclick="window.LIFE.accompanyChild('${c.id}','study')" class="btn btn-ghost btn-sm">📚 辅导学习</button>
-                  <button onclick="window.LIFE.accompanyChild('${c.id}','travel')" class="btn btn-ghost btn-sm">✈️ 亲子出游(¥5千)</button>
-                  <button onclick="window.LIFE.accompanyChild('${c.id}','sport')" class="btn btn-ghost btn-sm">⚽ 户外运动</button>
-                  <button onclick="window.LIFE.accompanyChild('${c.id}','talk')" class="btn btn-ghost btn-sm">💬 成长谈心</button>
-                  ${c.age >= 22 && !c.helpedHouse ? `<button onclick="window.LIFE.helpChildHouse('${c.id}')" class="btn btn-primary btn-sm">🏠 资助婚房(${fmtMoneyShort(roundInt(350000 * s.city.houseMult * 0.75))})</button>` : (c.helpedHouse ? '<span class="badge badge-success">✓ 已资助安家</span>' : '')}
+                <div class="space-y-1">
+                  <div class="muted">🧭 家长正向引导（消耗本季精力，助孩子纠偏成才）</div>
+                  <div class="flex flex-wrap gap-1.5">
+                    <button onclick="window.LIFE.accompanyChild('${c.id}','study')" class="btn btn-ghost btn-xs">📚 辅导立规(⚡-1)</button>
+                    <button onclick="window.LIFE.accompanyChild('${c.id}','sport')" class="btn btn-ghost btn-xs">⚽ 户外强身(⚡-1)</button>
+                    <button onclick="window.LIFE.accompanyChild('${c.id}','talk')" class="btn btn-ghost btn-xs">💬 谈心疏导(⚡-1)</button>
+                    <button onclick="window.LIFE.accompanyChild('${c.id}','interest')" class="btn btn-ghost btn-xs">🎨 兴趣科创(¥2千·⚡-1)</button>
+                    ${c.age >= 10 ? `<button onclick="window.LIFE.accompanyChild('${c.id}','finance')" class="btn btn-ghost btn-xs">💰 财商独立观(⚡-1)</button>` : ''}
+                    ${c.age >= 16 ? `<button onclick="window.LIFE.accompanyChild('${c.id}','career_guide')" class="btn btn-ghost btn-xs">🧭 择业规划(⚡-1)</button>` : ''}
+                    <button onclick="window.LIFE.accompanyChild('${c.id}','travel')" class="btn btn-ghost btn-xs">✈️ 亲子看世界(¥5千·⚡-2)</button>
+                    ${c.age >= 22 && !c.helpedHouse ? `<button onclick="window.LIFE.helpChildHouse('${c.id}')" class="btn btn-primary btn-xs">🏠 资助婚房(${fmtMoneyShort(roundInt(350000 * s.city.houseMult * 0.75))})</button>` : (c.helpedHouse ? '<span class="badge badge-success">✓ 已资助安家</span>' : '')}
+                  </div>
                 </div>
               </div>
-            `).join('')}
+              `;
+            }).join('')}
           </div>
         `}
       </div>
@@ -8889,7 +9221,7 @@
     refreshMatch: refreshMatchCandidates, pursue: pursueCandidate, partnerInteract, visitParents,
     setChildStyle: setChildEduStyle, accompanyChild, helpChildHouse,
     openSaveModal, saveToSlot, loadFromSlot, deleteSlot, copySaveCode, importSaveCode, exportJsonFile, importJsonFile, interactRelation,
-    resignJob, toggleParentsLiveIn, hireNanny, fireNanny, openIncidentModal, toggleAnnualPace,
+    resignJob, toggleParentsLiveIn, adviseParents, hireNanny, fireNanny, openIncidentModal, toggleAnnualPace,
     openCareerModal, openYearSummary: openYearSummaryModal, closeModal, switchCareer,
     __debugState: () => state
   };
