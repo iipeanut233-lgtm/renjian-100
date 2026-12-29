@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = 'v5.0.1';
+  const APP_VERSION = 'v5.1.0';
   const AUTO_SAVE_KEY = 'renjian100_autosave_v2';
   const SLOTS_KEY = 'renjian100_slots_v2';
   const HOF_KEY = 'renjian100_hof_v2';
@@ -150,6 +150,28 @@
       statBonus: { health: 3, intellect: 4, eq: 5, charm: 5, mood: 3 },
       desc: '别人奋斗的终点只是你的起跑线，但家族聚光灯也伴随着更高期待。'
     }
+  ];
+
+  // 父母性格与处事风格（父亲与母亲各自完全独立随机，均等分布，不再偏向某一方强势）
+  const PARENT_PERSONALITIES = [
+    { key: 'gentle', name: '温和宽容', desc: '情绪稳定，很少发脾气，遇到挫折总先安慰你。', effects: { mood: 2, eq: 1, relation: 2 } },
+    { key: 'open', name: '开明平等', desc: '尊重你的想法，凡事跟你商量着来，鼓励独立。', effects: { eq: 2, charm: 1, mood: 1 } },
+    { key: 'optimist', name: '豁达幽默', desc: '爱开玩笑不焦虑，家里笑声多，但对成绩抓得松。', effects: { mood: 2, health: 1, studyEffort: -2 } },
+    { key: 'pragmatic', name: '务实节俭', desc: '凡事讲求实际和回报，从小教你算账与攒钱。', effects: { eq: 1, intellect: 1, mood: -1 } },
+    { key: 'warm_busy', name: '顾家忙碌', desc: '努力挣钱补贴家用，虽常加班陪伴少，但很疼你。', effects: { mood: -1, health: 1, relation: -1 } },
+    { key: 'anxious', name: '细心操心', desc: '衣食住行盯得很紧，爱唠叨但也最担心你吃苦。', effects: { health: 1, studyEffort: 2, mood: -1 } },
+    { key: 'strict', name: '严厉重规', desc: '讲规矩重纪律，犯错必须反省，抗压能力练得强。', effects: { intellect: 1, studyEffort: 3, mood: -2, relation: -1 } },
+    { key: 'strong', name: '强势果断', desc: '目标感强、控制欲略重，常替你规划人生方向。', effects: { intellect: 2, eq: -1, mood: -2, relation: -2 } }
+  ];
+
+  // 家庭教养与教育方式（直接影响成长进步或受阻）
+  const PARENTING_STYLES = [
+    { key: 'democratic', name: '民主鼓励型', badge: '均衡成长', desc: '鼓励式沟通、尊重兴趣，心态情商稳步提升。', effects: { eq: 2, mood: 2, studyEffort: 1 } },
+    { key: 'academic', name: '鸡娃卷王型', badge: '学业冲刺', desc: '补习刷题抓得紧，学业进步快但心理压力大。', effects: { intellect: 2, studyEffort: 5, mood: -2, health: -1 } },
+    { key: 'free_range', name: '快乐散养型', badge: '自在舒展', desc: '不逼考分注重运动玩耍，体质好但自律略弱。', effects: { health: 2, mood: 2, studyEffort: -3 } },
+    { key: 'traditional', name: '传统严管型', badge: '重规立身', desc: '重视孝道与规矩，行事稳重但自信偶受压抑。', effects: { eq: 1, studyEffort: 2, charm: -1, mood: -1 } },
+    { key: 'business', name: '实战财商型', badge: '早懂人情', desc: '鼓励接触社会与理财，情商眼光突出、应试略弱。', effects: { eq: 2, charm: 1, studyEffort: -2 } },
+    { key: 'spoiling', name: '溺爱护短型', badge: '安逸娇惯', desc: '怕你吃苦百依百顺，心态安逸但抗压独立性受阻。', effects: { mood: 2, charm: 1, eq: -1, health: -1, studyEffort: -2 } }
   ];
 
   const TALENTS = [
@@ -459,10 +481,14 @@
 
     const adultHeightPot = cfg.adultHeightPot || (gender === '男' ? randInt(167, 190) : randInt(155, 176));
     const baseLooks = cfg.baseLooks || clamp(roundInt(baseStats.charm * 0.45 + randInt(18, 34) + (origin.key === 'tycoon' ? 3 : 0)), 32, 66);
+    const fatherTrait = pick(PARENT_PERSONALITIES);
+    const motherTrait = pick(PARENT_PERSONALITIES);
+    const parentingStyle = pick(PARENTING_STYLES);
 
     return {
       name, gender, birthYear: cfg.birthYear || randInt(1996, 2004),
-      city, origin, fatherJob, motherJob, familyAnnualIncome, familyAssets,
+      city, origin, fatherJob, motherJob, fatherTrait, motherTrait, parentingStyle,
+      familyAnnualIncome, familyAssets,
       talents, stats: baseStats, adultHeightPot, baseLooks
     };
   }
@@ -527,6 +553,9 @@
         motherAlive: true,
         fatherAge: randInt(25, 34),
         motherAge: randInt(23, 32),
+        fatherTrait: draft.fatherTrait || pick(PARENT_PERSONALITIES),
+        motherTrait: draft.motherTrait || pick(PARENT_PERSONALITIES),
+        parentingStyle: draft.parentingStyle || pick(PARENTING_STYLES),
         relation: clamp(72 + Math.round((draft.origin.supportLevel - 50) * 0.3), 55, 95),
         health: randInt(78, 92),
         inherited: false
@@ -1237,6 +1266,11 @@
 
   function ensureV40State(s) {
     if (!s || !s.stats) return s;
+    if (s.parents) {
+      if (!s.parents.fatherTrait) s.parents.fatherTrait = pick(PARENT_PERSONALITIES);
+      if (!s.parents.motherTrait) s.parents.motherTrait = pick(PARENT_PERSONALITIES);
+      if (!s.parents.parentingStyle) s.parents.parentingStyle = pick(PARENTING_STYLES);
+    }
     if (typeof s.stats.energy !== 'number') s.stats.energy = 75;
     if (!s.flags) s.flags = {};
     if (!s.flags.relInteractUsed || typeof s.flags.relInteractUsed !== 'object') s.flags.relInteractUsed = {};
@@ -2380,6 +2414,42 @@
 
   function advanceAnnualAging(s) {
     s.age += 1;
+
+    // v5.1 父母性格与教育方式在 1-21 岁成长期间持续影响进步与受阻
+    if (s.age >= 1 && s.age <= 21 && s.parents && (s.parents.fatherAlive || s.parents.motherAlive)) {
+      const fx = {};
+      let studyDelta = 0;
+      let relDelta = 0;
+      const srcs = [];
+      if (s.parents.fatherAlive && s.parents.fatherTrait) srcs.push(s.parents.fatherTrait);
+      if (s.parents.motherAlive && s.parents.motherTrait) srcs.push(s.parents.motherTrait);
+      if (s.parents.parentingStyle) srcs.push(s.parents.parentingStyle);
+      for (const src of srcs) {
+        const ef = src.effects || {};
+        for (const k of ['health', 'intellect', 'eq', 'charm', 'mood']) {
+          if (ef[k]) fx[k] = (fx[k] || 0) + ef[k];
+        }
+        if (ef.studyEffort) studyDelta += ef.studyEffort;
+        if (ef.relation) relDelta += ef.relation;
+      }
+      // 适度缩放每年影响，避免单一因素拉爆属性
+      const scaled = {};
+      for (const [k, v] of Object.entries(fx)) {
+        const sv = clamp(Math.round(v * 0.5), -3, 3);
+        if (sv) scaled[k] = sv;
+      }
+      const stTxt = applyStatDelta(s, scaled);
+      if (studyDelta && s.education) {
+        s.education.studyEffort = clamp(s.education.studyEffort + clamp(Math.round(studyDelta * 0.6), -4, 4), 0, 100);
+      }
+      if (relDelta) s.parents.relation = clamp(s.parents.relation + clamp(Math.round(relDelta * 0.6), -3, 3), 0, 100);
+      if (s.age % 3 === 0 && s.parents.parentingStyle) {
+        const ps = s.parents.parentingStyle;
+        const ft = s.parents.fatherTrait ? s.parents.fatherTrait.name : '';
+        const mt = s.parents.motherTrait ? s.parents.motherTrait.name : '';
+        addLog(s, '家庭教养', `${ps.name}的影响`, `父(${ft})与母(${mt})的处事方式持续塑造着你的成长轨迹。`, stTxt);
+      }
+    }
 
     // 父母衰老与继承
     if (s.parents.fatherAlive) s.parents.fatherAge += 1;
@@ -6112,11 +6182,17 @@
               </div>
               <p class="text-xs muted leading-relaxed" style="margin:0;">${d.origin.desc}</p>
               <div class="grid grid-2 gap-1 text-xs">
-                <div><span class="muted">父亲：</span>${d.fatherJob}</div>
-                <div><span class="muted">母亲：</span>${d.motherJob}</div>
+                <div><span class="muted">父亲：</span>${d.fatherJob} ${d.fatherTrait ? `<span class="badge badge-muted" style="font-size:10px;padding:0 5px;">${d.fatherTrait.name}</span>` : ''}</div>
+                <div><span class="muted">母亲：</span>${d.motherJob} ${d.motherTrait ? `<span class="badge badge-muted" style="font-size:10px;padding:0 5px;">${d.motherTrait.name}</span>` : ''}</div>
                 <div class="tabular"><span class="muted">年收入：</span><strong>${fmtMoney(d.familyAnnualIncome)}</strong></div>
                 <div class="tabular"><span class="muted">家庭底蕴：</span><strong>${fmtMoney(d.familyAssets)}</strong></div>
               </div>
+              ${d.parentingStyle ? `
+                <div class="divider-t text-xs" style="padding-top:6px;">
+                  <span class="badge badge-primary" style="font-size:10.5px;">教养：${d.parentingStyle.name}</span>
+                  <span class="muted" style="margin-left:4px;">${d.parentingStyle.desc}</span>
+                </div>
+              ` : ''}
             </div>
 
             <div class="subtle-box p-3 space-y-2">
@@ -7781,9 +7857,15 @@
                 ${s.parents.livingWith ? '<span class="badge badge-success">已同住</span>' : ''}
               </div>
               <div class="muted mt-1">
-                父：${s.parents.fatherAlive ? `${s.parents.fatherAge}岁 ${s.origin.fatherJob}` : '已故'} ｜
-                母：${s.parents.motherAlive ? `${s.parents.motherAge}岁 ${s.origin.motherJob}` : '已故'}
+                父：${s.parents.fatherAlive ? `${s.parents.fatherAge}岁 ${s.origin.fatherJob}${s.parents.fatherTrait ? `（${s.parents.fatherTrait.name}）` : ''}` : '已故'} ｜
+                母：${s.parents.motherAlive ? `${s.parents.motherAge}岁 ${s.origin.motherJob}${s.parents.motherTrait ? `（${s.parents.motherTrait.name}）` : ''}` : '已故'}
               </div>
+              ${s.parents.parentingStyle ? `
+                <div class="mt-1 flex flex-wrap items-center gap-1.5">
+                  <span class="badge badge-primary">教养：${escapeHtml(s.parents.parentingStyle.name)}</span>
+                  <span class="muted">${escapeHtml(s.parents.parentingStyle.desc)}</span>
+                </div>
+              ` : ''}
             </div>
             ${anyParent ? `
               <div class="flex flex-wrap gap-1.5">
