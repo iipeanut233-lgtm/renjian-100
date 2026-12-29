@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = 'v5.0.0';
+  const APP_VERSION = 'v5.0.1';
   const AUTO_SAVE_KEY = 'renjian100_autosave_v2';
   const SLOTS_KEY = 'renjian100_slots_v2';
   const HOF_KEY = 'renjian100_hof_v2';
@@ -98,8 +98,8 @@
   const FAMILY_ORIGINS = [
     {
       key: 'poor', label: '寒门农家', badge: '白手起家', weight: 18,
-      fatherJobs: ['务农/建筑零工', '货车司机', '乡镇维修工'],
-      motherJobs: ['务农操持家务', '服装厂女工', '保洁/帮厨'],
+      fatherJobs: ['务农/建筑零工', '货车司机', '乡镇维修工', '外卖骑手', '水电安装师傅'],
+      motherJobs: ['务农操持家务', '服装厂女工', '保洁/帮厨', '社区早餐摊主', '全职顾家照看老人'],
       annualIncome: [32000, 58000], familyAssets: [20000, 80000],
       supportLevel: 38, collegeAllowance: 1800, marriageAid: 30000,
       statBonus: { health: 3, intellect: 0, eq: 2, charm: -2, mood: -2 },
@@ -107,8 +107,8 @@
     },
     {
       key: 'working', label: '普通工薪', badge: '踏实温饱', weight: 30,
-      fatherJobs: ['国企技术工人', '普通公司职员', '物流调度员'],
-      motherJobs: ['超市会计', '工厂质检员', '社区窗口职员'],
+      fatherJobs: ['国企技术工人', '普通公司职员', '物流调度员', '公交/出租车司机', '超市店长'],
+      motherJobs: ['超市会计', '工厂质检员', '社区窗口职员', '幼儿园保育员', '全职主妇', '药店店员'],
       annualIncome: [85000, 150000], familyAssets: [180000, 480000],
       supportLevel: 60, collegeAllowance: 4200, marriageAid: 150000,
       statBonus: { health: 2, intellect: 1, eq: 1, charm: 0, mood: 1 },
@@ -116,8 +116,8 @@
     },
     {
       key: 'middle', label: '城市中产', badge: '稳健托举', weight: 24,
-      fatherJobs: ['事业单位科长', '大型企业部门经理', '资深工程师'],
-      motherJobs: ['重点中学教师', '银行客户经理', '三甲医院护士长'],
+      fatherJobs: ['事业单位科长', '大型企业部门经理', '资深工程师', '三甲医院医生', '建筑设计师'],
+      motherJobs: ['小学/中学教师', '银行柜台/客户经理', '三甲医院护士', '财务主管', '自由插画/花艺师', '全职妈妈'],
       annualIncome: [240000, 420000], familyAssets: [1200000, 3200000],
       supportLevel: 76, collegeAllowance: 7500, marriageAid: 500000,
       statBonus: { health: 2, intellect: 3, eq: 2, charm: 2, mood: 2 },
@@ -125,8 +125,8 @@
     },
     {
       key: 'scholar', label: '书香门第', badge: '学识传承', weight: 12,
-      fatherJobs: ['大学教授', '研究院高级研究员', '主任医师'],
-      motherJobs: ['高校副教授', '资深编辑/作家', '重点校教研员'],
+      fatherJobs: ['大学教授', '研究院高级研究员', '主任医师', '出版社总编', '中学特级教师'],
+      motherJobs: ['高校副教授', '资深编辑/作家', '重点校教研员', '图书管理员', '音乐/美术老师', '自由翻译'],
       annualIncome: [260000, 480000], familyAssets: [1500000, 3600000],
       supportLevel: 74, collegeAllowance: 7000, marriageAid: 450000,
       statBonus: { health: 1, intellect: 6, eq: 2, charm: 2, mood: 2 },
@@ -134,8 +134,8 @@
     },
     {
       key: 'merchant', label: '商贾小康', badge: '经商血脉', weight: 11,
-      fatherJobs: ['民营工厂老板', '区域建材贸易商', '连锁餐饮创始人'],
-      motherJobs: ['公司财务总监', '外贸合伙人', '商业地产投资人'],
+      fatherJobs: ['民营工厂老板', '区域建材贸易商', '连锁餐饮创始人', '汽配批发老板', '物流公司创始人'],
+      motherJobs: ['自家公司财务', '全职太太操持家庭', '花店/咖啡馆主理人', '外贸合伙人', '室内软装顾问'],
       annualIncome: [550000, 1200000], familyAssets: [4500000, 12000000],
       supportLevel: 82, collegeAllowance: 13000, marriageAid: 1200000,
       statBonus: { health: 2, intellect: 2, eq: 5, charm: 3, mood: 2 },
@@ -143,8 +143,8 @@
     },
     {
       key: 'tycoon', label: '豪门世家', badge: 'SSR·罗马出生', weight: 5,
-      fatherJobs: ['上市集团董事长', '跨国资本合伙人', '地产与实业掌舵人'],
-      motherJobs: ['家族办公室掌管人', '知名艺术基金会理事', '国际品牌投资人'],
+      fatherJobs: ['上市集团董事长', '跨国资本合伙人', '地产与实业掌舵人', '科技企业创始人'],
+      motherJobs: ['全职豪门太太', '公益基金会理事', '家族办公室顾问', '独立艺术策展人', '名校校董'],
       annualIncome: [2500000, 8000000], familyAssets: [35000000, 120000000],
       supportLevel: 88, collegeAllowance: 35000, marriageAid: 5000000,
       statBonus: { health: 3, intellect: 4, eq: 5, charm: 5, mood: 3 },
@@ -411,7 +411,14 @@
     const gender = cfg.gender || pick(['男', '女']);
     const name = (cfg.name && cfg.name.trim()) ? cfg.name.trim().slice(0, 10) : randomFullName(gender);
     const city = CITY_TIERS.find(c => c.key === cfg.cityKey) || weightedPick(CITY_TIERS);
-    const origin = FAMILY_ORIGINS.find(o => o.key === cfg.originKey) || weightedPick(FAMILY_ORIGINS);
+    const originPool = cfg.originKey
+      ? FAMILY_ORIGINS
+      : FAMILY_ORIGINS.filter(o => {
+          if (city.key === 't4') return o.key !== 'tycoon' && o.key !== 'merchant';
+          if (city.key === 't3') return o.key !== 'tycoon';
+          return true;
+        });
+    const origin = FAMILY_ORIGINS.find(o => o.key === cfg.originKey) || weightedPick(originPool);
     const fatherJob = pick(origin.fatherJobs);
     const motherJob = pick(origin.motherJobs);
     const familyAnnualIncome = roundInt(rand(origin.annualIncome[0], origin.annualIncome[1]) * (0.85 + city.salaryMult * 0.2));
