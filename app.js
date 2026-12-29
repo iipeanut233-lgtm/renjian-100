@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const APP_VERSION = 'v4.1.2';
+  const APP_VERSION = 'v5.0.0';
   const AUTO_SAVE_KEY = 'renjian100_autosave_v2';
   const SLOTS_KEY = 'renjian100_slots_v2';
   const HOF_KEY = 'renjian100_hof_v2';
@@ -725,19 +725,21 @@
     }
   }
 
+  const STAT_CAPS = { health: 92, intellect: 92, eq: 90, charm: 90, mood: 96, energy: 95 };
+
   function getStatGrowthFactor(k, cur) {
     if (k === 'health') {
-      if (cur < 65) return 1.0;
-      if (cur < 80) return 0.70;
-      if (cur < 90) return 0.45;
-      return 0.25;
+      if (cur < 62) return 0.95;
+      if (cur < 75) return 0.62;
+      if (cur < 84) return 0.34;
+      return 0.14;
     }
-    if (cur < 40) return 0.55;
-    if (cur < 55) return 0.38;
-    if (cur < 68) return 0.24;
-    if (cur < 78) return 0.15;
-    if (cur < 88) return 0.09;
-    return 0.05;
+    if (cur < 40) return 0.50;
+    if (cur < 55) return 0.34;
+    if (cur < 68) return 0.21;
+    if (cur < 76) return 0.12;
+    if (cur < 84) return 0.06;
+    return 0.03;
   }
 
   function applyStatDelta(s, changes) {
@@ -747,12 +749,14 @@
     for (const [k, v] of Object.entries(changes || {})) {
       if (!v) continue;
       if (typeof s.stats[k] !== 'number') s.stats[k] = k === 'energy' ? 75 : 50;
+      const cap = STAT_CAPS[k] || 92;
       let delta = v;
       if (k === 'intellect' && delta > 0) {
         const mult = s.talents.reduce((m, t) => m * (t.effects.studyMult || 1), 1);
         delta = delta * mult;
       }
       if (delta > 0 && k !== 'mood' && k !== 'energy') {
+        if (s.stats[k] >= cap) { hadPositiveCap = true; continue; }
         const raw = delta * getStatGrowthFactor(k, s.stats[k]);
         const base = Math.floor(raw);
         delta = base + (Math.random() < (raw - base) ? 1 : 0);
@@ -766,10 +770,10 @@
       if (k === 'mood' && delta < 0 && hasTalent(s, 'zen_mind')) delta = Math.round(delta * 0.7);
       if (k === 'health' && delta < 0 && hasTalent(s, 'iron_body')) delta = Math.round(delta * 0.72);
       if (!delta) continue;
-      s.stats[k] = clamp(roundInt(s.stats[k] + delta), 0, 100);
+      s.stats[k] = clamp(roundInt(s.stats[k] + delta), 0, cap);
       parts.push(`${labels[k]}${delta > 0 ? '+' : ''}${delta}`);
     }
-    if (!parts.length && hadPositiveCap) return '属性已处高位·稳步沉淀';
+    if (!parts.length && hadPositiveCap) return '已近个人天赋瓶颈';
     return parts.join(' · ');
   }
 
@@ -2294,6 +2298,48 @@
       if (s.romance.partner.affection >= 75 && s.quarter === 1) adjustRelation(s, 'inlaws', 2, '过年走亲戚其乐融融');
       else if (s.romance.partner.affection < 35) adjustRelation(s, 'inlaws', -2, '夫妻拌嘴波及两家关系');
     }
+    // v5.0 保姆工资结算与照料加成（最多2位）
+    if (Array.isArray(s.nannies) && s.nannies.length > 0) {
+      for (const n of s.nannies) {
+        const pay = n.qSalary || 12000;
+        if (s.finance.cash >= pay) {
+          s.finance.cash -= pay;
+          expense += pay;
+          detail.push(`保姆${n.name} -${fmtMoneyShort(pay)}`);
+          s.stats.energy = clamp(roundInt((s.stats.energy || 75) + 4), 5, STAT_CAPS.energy);
+          if (s.parents && (s.parents.fatherAlive || s.parents.motherAlive)) {
+            s.parents.health = clamp((s.parents.health || 70) + 1, 0, 100);
+          }
+          if (Math.random() < 0.05) {
+            const evR = Math.random();
+            if (evR < 0.45 && n.quality >= 75) {
+              s.stats.health = clamp(s.stats.health + 2, 0, STAT_CAPS.health);
+              addLog(s, '保姆动态', `保姆${n.name}细心发现隐患`, '及时提醒家人体检调理，家里安心不少！');
+            } else if (evR < 0.8) {
+              s.stats.mood = clamp(s.stats.mood - 2, 0, STAT_CAPS.mood);
+              addLog(s, '保姆动态', `保姆${n.name}临时请假回家`, '家里手忙脚乱了几天，好在很快恢复正常。');
+            } else {
+              const fixCost = Math.min(s.finance.cash, 3000);
+              s.finance.cash -= fixCost;
+              addLog(s, '保姆动态', `保姆${n.name}误操作损坏家电`, `自掏腰包维修花费 ${fmtMoney(fixCost)}。`);
+            }
+          }
+        }
+      }
+    }
+
+    // 父母同住照应与摩擦
+    if (s.parents && s.parents.livingWith && (s.parents.fatherAlive || s.parents.motherAlive)) {
+      if (s.children && s.children.length > 0) {
+        s.stats.energy = clamp(roundInt((s.stats.energy || 75) + 3), 5, STAT_CAPS.energy);
+      }
+      if (Math.random() < 0.06) {
+        s.parents.relation = clamp(s.parents.relation - 3, 0, 100);
+        s.stats.mood = clamp(s.stats.mood - 2, 0, STAT_CAPS.mood);
+        addLog(s, '家庭日常', '同住观念小摩擦', '两代人在育儿和作息上意见不合，多沟通体谅吧。');
+      }
+    }
+
     // v4.1 幼儿园起（3-21岁在校期间）按家庭条件与父母关系发放季度零花钱/生活费
     if (s.age >= 3 && s.age <= 21 && !(s.career && s.career.hasJob) && (s.parents.fatherAlive || s.parents.motherAlive)) {
       const originMultMap = { rural: 0.55, worker: 0.85, middle: 1.35, scholar: 1.45, merchant: 2.3, tycoon: 3.8 };
@@ -2967,8 +3013,8 @@
       }
     }
 
-    // 记录本季抽出的卡ID，确保接下来 2~3 季优先抽完全不同的行动卡
-    const memLimit = Math.max(4, Math.min(9, eligible.length - targetCount));
+    // 记录本季抽出的卡ID，扩大轮换窗口避免连续重复
+    const memLimit = Math.max(8, Math.min(18, eligible.length - 1));
     const nextRecent = (s.flags.recentChoiceIds || []).concat(selected.map(c => c.id));
     s.flags.recentChoiceIds = nextRecent.slice(-memLimit);
 
@@ -4397,6 +4443,7 @@
     if (!silent) {
       render();
       if (finishedYear && state.flags.lastYearReport) openYearSummaryModal();
+      else if (incident) openIncidentModal(incident);
     }
   }
 
@@ -4793,60 +4840,149 @@
     const ent = state.finance.entities[idx]; state.finance.cash += ent.marketValue; state.finance.entities.splice(idx, 1);
     showToast(`转让回款 ${fmtMoney(ent.marketValue)}`, 'success'); autoSave(state); render();
   }
+  function canLaunchStartupCheck(s, tpl) {
+    const minAge = tpl.minAge || 18;
+    if (s.age < minAge) return { ok: false, reason: `需满${minAge}岁方可启动` };
+    if (s.finance.ventures.length >= 3) return { ok: false, reason: '最多同时掌舵3家创业公司' };
+    // 工作与创业互斥：在职上班不能正式创业（除非辞职或被裁），但硕博可边学边创，草根摆摊/小生意允许兼职
+    const isGrassroots = tpl.cat === 'grassroots';
+    const isGradOrPhd = ['grad', 'phd'].includes(s.stage);
+    const hasFullJob = s.career && s.career.hasJob && !s.career.isRetired && s.career.trackId !== 'freelance';
+    if (!isGrassroots && hasFullJob) {
+      return { ok: false, reason: '在职工作不能同时注册创业，请先「辞职创业」' };
+    }
+    if (!isGrassroots && ['primary', 'middle', 'high', 'university'].includes(s.stage) && !isGradOrPhd) {
+      return { ok: false, reason: '本科毕业前仅可兼职摆摊/小生意（硕博可边学边创）' };
+    }
+    if (s.stats.intellect < tpl.minInt || s.stats.eq < tpl.minEq) {
+      return { ok: false, reason: `需智力≥${tpl.minInt}且情商≥${tpl.minEq}` };
+    }
+    if (s.finance.cash < tpl.cost) {
+      return { ok: false, reason: `启动资金不足（需 ${fmtMoney(tpl.cost)}）` };
+    }
+    return { ok: true, reason: '' };
+  }
+
+  function resignJob() {
+    if (!state || !state.career || !state.career.hasJob) return;
+    const oldTitle = state.career.title;
+    state.career.hasJob = false;
+    state.career.trackId = 'freelance';
+    state.career.title = '自由职业 / 待业创业';
+    state.career.quarterlySalary = 0;
+    state.stats.mood = clamp(state.stats.mood + 2, 0, STAT_CAPS.mood);
+    addLog(state, '职场辞职', `辞去「${oldTitle}」`, '告别固定薪资，获得自由时间准备创业或换赛道！');
+    showToast(`已辞去「${oldTitle}」，现在可自由创业！`, 'warning');
+    autoSave(state);
+    render();
+  }
+
   function launchStartup(templateId) {
     const tpl = STARTUP_CATALOG.find(v => v.id === templateId);
     if (!tpl) return;
-    const minAge = tpl.minAge || 18;
-    if (state.age < minAge) return showToast(`该赛道需满${minAge}岁方可启动创业`, 'warning');
-    if (state.finance.ventures.length >= 5) return showToast('最多同时掌舵5家创业公司', 'warning');
-    if (state.stats.intellect < tpl.minInt || state.stats.eq < tpl.minEq) return showToast(`需智力≥${tpl.minInt}且情商≥${tpl.minEq}`, 'error');
-    if (state.finance.cash < tpl.cost) return showToast(`启动资金不足（需 ${fmtMoney(tpl.cost)}）`, 'error');
+    const chk = canLaunchStartupCheck(state, tpl);
+    if (!chk.ok) return showToast(chk.reason, 'warning');
     state.finance.cash -= tpl.cost;
     const coName = `${pick(['星火', '麒麟', '极光', '远景', '青云', '盛世', '深蓝', '未来', '凌霄', '辰星'])}${tpl.name.slice(0, 4)}`;
-    state.finance.ventures.push({ id: uid(), templateId: tpl.id, cat: tpl.cat, name: coName, industry: tpl.industry, initCost: tpl.cost, valuation: roundInt(tpl.cost * 1.3), growthCap: tpl.growthCap, equity: 100, stage: 0, quarterlyProfit: tpl.baseProfit, lastProfit: 0, quartersActive: 0, fundedRound: 0, marketingBoost: 0, isIPO: false });
-    addLog(state, '创业启航', `创办「${coName}」（${tpl.industry}）`, `投入 ${fmtMoney(tpl.cost)}，100%持股启航！`);
+    state.finance.ventures.push({
+      id: uid(), templateId: tpl.id, cat: tpl.cat, name: coName, industry: tpl.industry,
+      initCost: tpl.cost, valuation: roundInt(tpl.cost * 1.15), growthCap: tpl.growthCap,
+      equity: 100, stage: 0, quarterlyProfit: Math.min(tpl.baseProfit, roundInt(tpl.cost * 0.08)),
+      lastProfit: 0, quartersActive: 0, fundedRound: 0, marketingBoost: 0, isIPO: false,
+      actionUsedQ: -1, ageQuarters: 0
+    });
+    if (tpl.cat !== 'grassroots' && state.career) {
+      state.career.trackId = 'freelance';
+      state.career.title = `创业者·${coName}`;
+      state.career.hasJob = false;
+      state.career.quarterlySalary = 0;
+    }
+    addLog(state, '创业启航', `创办「${coName}」（${tpl.industry}）`, `投入 ${fmtMoney(tpl.cost)}，100%持股启航！创业有成有败，请量力经营。`);
     showToast(`🚀 「${coName}」挂牌成立！`, 'success'); autoSave(state); render();
   }
+
+  function getVentureActionProb(s, v, act) {
+    const baseEq = (s.stats.eq || 40) / 100;
+    const baseInt = (s.stats.intellect || 40) / 100;
+    const relObj = s.relations && s.relations.biz_partner && s.relations.biz_partner.unlocked ? s.relations.biz_partner.score / 100 : 0.45;
+    if (act === 'invest') return clamp(roundInt((0.36 + baseInt * 0.24 + relObj * 0.16) * 100), 28, 76);
+    if (act === 'marketing') return clamp(roundInt((0.34 + baseEq * 0.26 + (s.stats.charm || 40) / 400) * 100), 26, 74);
+    if (act === 'fundraise') return clamp(roundInt((0.28 + (baseEq + baseInt) * 0.18 + relObj * 0.15 + (hasItem(s, 'mba') ? 0.1 : 0) + Math.min(0.12, (v.marketingBoost || 0) * 0.04)) * 100), 20, 68);
+    return 100;
+  }
+
   function ventureAction(vId, act) {
     const idx = state.finance.ventures.findIndex(v => v.id === vId);
     if (idx < 0) return;
     const v = state.finance.ventures[idx];
+    const curQKey = state.age * 4 + state.quarter;
+    const maxProfitByVal = (val) => Math.max(1500, Math.min(8000000, roundInt(val * 0.09)));
+
+    if (act === 'invest' || act === 'marketing' || act === 'fundraise') {
+      if (v.actionUsedQ === curQKey) {
+        return showToast('每家公司每季度只能重点操作 1 次（扩产/营销/融资），下季度再来！', 'warning');
+      }
+    }
+
     if (act === 'invest') {
-      const cost = roundInt(Math.max(20000, v.valuation * 0.16));
-      if (state.finance.cash < cost) return showToast(`增资需 ${fmtMoney(cost)}`, 'error');
-      state.finance.cash -= cost; v.valuation = Math.min(v.growthCap, roundInt(v.valuation * rand(1.25, 1.48)));
-      v.quarterlyProfit = v.quarterlyProfit > 0 ? roundInt(v.quarterlyProfit * 1.35) : roundInt(Math.abs(v.quarterlyProfit) * 1.2);
-      showToast(`增资成功！估值升至 ${fmtMoney(v.valuation)}`, 'success');
-    } else if (act === 'marketing') {
-      const cost = roundInt(Math.max(8000, Math.min(350000, v.valuation * 0.08)));
-      if (state.finance.cash < cost) return showToast(`营销破圈需 ${fmtMoney(cost)}`, 'error');
+      const cost = roundInt(Math.max(15000, Math.min(5000000, v.valuation * 0.18)));
+      if (state.finance.cash < cost) return showToast(`研发扩产需 ${fmtMoney(cost)}`, 'error');
       state.finance.cash -= cost;
-      v.marketingBoost = clamp((v.marketingBoost || 0) + 1.5, 0, 4);
-      v.valuation = Math.min(v.growthCap, roundInt(v.valuation * rand(1.08, 1.18)));
-      showToast(`📣 营销投流爆火！近期营收与融资成功率大幅提升`, 'success');
-    } else if (act === 'fundraise') {
-      if (v.fundedRound >= 3) return showToast('已完成C轮，直接冲刺IPO吧！', 'warning');
-      const prob = 0.45 + (state.stats.eq + state.stats.intellect) / 380 + (hasItem(state, 'mba') ? 0.15 : 0) + (hasTalent(state, 'golden_tongue') ? 0.1 : 0) + Math.min(0.18, (v.marketingBoost || 0) * 0.06);
-      if (Math.random() < prob) {
-        v.fundedRound += 1; v.equity = Math.max(15, roundInt(v.equity * 0.82));
-        v.valuation = Math.min(v.growthCap, roundInt(v.valuation * rand(2.1, 3.4)));
-        v.stage = Math.min(3, v.stage + 1);
-        const cashIn = roundInt(v.valuation * 0.12); state.finance.cash += cashIn;
-        addLog(state, '融资捷报', `「${v.name}」融资成功！`, `估值跃升 ${fmtMoney(v.valuation)}，持股 ${v.equity}%，释放流动性 ${fmtMoney(cashIn)}。`);
-        showToast(`🎉 融资成功！估值 ${fmtMoney(v.valuation)}`, 'success');
+      v.actionUsedQ = curQKey;
+      const prob = getVentureActionProb(state, v, 'invest');
+      if (Math.random() * 100 < prob) {
+        v.valuation = Math.min(v.growthCap, roundInt(v.valuation * rand(1.06, 1.18)));
+        const nextProfit = v.quarterlyProfit > 0 ? roundInt(v.quarterlyProfit * rand(1.06, 1.16)) : roundInt(cost * 0.05);
+        v.quarterlyProfit = Math.min(maxProfitByVal(v.valuation), nextProfit);
+        v.stage = Math.min(3, v.valuation >= 20000000 ? 3 : (v.valuation >= 4000000 ? 2 : (v.valuation >= 800000 ? 1 : v.stage)));
+        showToast(`✅ 研发扩产见效(${prob}%)！估值 ${fmtMoneyShort(v.valuation)}`, 'success');
       } else {
-        showToast('投资人觉得增长还不够性感，可先「营销破圈」或经营几季再来路演！', 'warning');
+        v.valuation = Math.max(roundInt(v.initCost * 0.35), roundInt(v.valuation * rand(0.84, 0.94)));
+        v.quarterlyProfit = Math.max(-roundInt(v.valuation * 0.05), roundInt(v.quarterlyProfit * 0.85));
+        addLog(state, '创业波动', `「${v.name}」扩产不及预期`, `投入 ${fmtMoney(cost)} 遇市场遇冷，估值回落至 ${fmtMoney(v.valuation)}。`);
+        showToast(`⚠️ 扩产遇冷(${prob}%)，估值回落至 ${fmtMoneyShort(v.valuation)}`, 'warning');
+      }
+    } else if (act === 'marketing') {
+      const cost = roundInt(Math.max(8000, Math.min(800000, v.valuation * 0.08)));
+      if (state.finance.cash < cost) return showToast(`营销投流需 ${fmtMoney(cost)}`, 'error');
+      state.finance.cash -= cost;
+      v.actionUsedQ = curQKey;
+      const prob = getVentureActionProb(state, v, 'marketing');
+      if (Math.random() * 100 < prob) {
+        v.marketingBoost = clamp((v.marketingBoost || 0) + 1.0, 0, 3);
+        v.valuation = Math.min(v.growthCap, roundInt(v.valuation * rand(1.04, 1.12)));
+        showToast(`📣 营销破圈成功(${prob}%)！估值升至 ${fmtMoneyShort(v.valuation)}`, 'success');
+      } else {
+        v.marketingBoost = Math.max(0, (v.marketingBoost || 0) - 0.5);
+        showToast(`📉 投流转化不佳(${prob}%)，${fmtMoneyShort(cost)} 广告费打了水漂`, 'warning');
+      }
+    } else if (act === 'fundraise') {
+      if (v.fundedRound >= 3) return showToast('已完成C轮，估值达标后可冲刺IPO！', 'warning');
+      v.actionUsedQ = curQKey;
+      const prob = getVentureActionProb(state, v, 'fundraise');
+      if (Math.random() * 100 < prob) {
+        v.fundedRound += 1;
+        v.equity = Math.max(20, roundInt(v.equity * 0.80));
+        v.valuation = Math.min(v.growthCap, roundInt(v.valuation * rand(1.35, 1.85)));
+        v.stage = Math.min(3, v.stage + 1);
+        const founderLiq = roundInt(Math.min(v.valuation * 0.04, 8000000));
+        state.finance.cash += founderLiq;
+        addLog(state, '融资捷报', `「${v.name}」融资成功！`, `估值 ${fmtMoney(v.valuation)}，持股 ${v.equity}%，老股套现落袋 ${fmtMoney(founderLiq)}。`);
+        showToast(`🎉 融资成功(${prob}%)！估值 ${fmtMoneyShort(v.valuation)}`, 'success');
+      } else {
+        showToast(`投资人觉得模型不够稳健(${prob}%)，暂未敲定融资！`, 'warning');
       }
     } else if (act === 'ipo') {
       if (v.valuation < 12000000 || v.stage < 2) return showToast('需进入扩张期且估值≥1,200万', 'warning');
-      v.isIPO = true; v.stage = 4; v.valuation = Math.min(v.growthCap * 1.5, roundInt(v.valuation * rand(1.8, 2.8)));
-      const cashOut = roundInt(v.valuation * (v.equity / 100) * 0.35);
-      state.finance.cash += cashOut; v.equity = roundInt(v.equity * 0.65);
+      v.isIPO = true; v.stage = 4;
+      v.valuation = Math.min(v.growthCap * 1.4, roundInt(v.valuation * rand(1.35, 1.95)));
+      const cashOut = roundInt(v.valuation * (v.equity / 100) * 0.25);
+      state.finance.cash += cashOut; v.equity = roundInt(v.equity * 0.75);
       unlockAch(state, 'ipo_king');
       addLog(state, '敲钟上市', `🔔「${v.name}」成功IPO上市！`, `市值 ${fmtMoney(v.valuation)}，减持套现 ${fmtMoney(cashOut)}！`);
       showToast(`🔔 IPO上市！套现 ${fmtMoney(cashOut)}`, 'success');
     } else if (act === 'exit') {
-      const cashOut = roundInt(v.valuation * (v.equity / 100) * 0.9);
+      const cashOut = roundInt(v.valuation * (v.equity / 100) * 0.85);
       state.finance.cash += cashOut; state.finance.ventures.splice(idx, 1);
       addLog(state, '并购退出', `出售「${v.name}」套现 ${fmtMoney(cashOut)}`, '功成身退，资金安全落袋！');
       showToast(`出售套现 ${fmtMoney(cashOut)}`, 'success');
@@ -5207,37 +5343,32 @@
       return arr;
     };
 
-    if (r < 0.00065 * luck) {
-      // 🏆 一等奖！全中 6红 + 1蓝！
+    // 更贴合现实的双色球中奖概率（保留极小奇迹头奖梦想）
+    if (r < 0.000015 * luck) {
       tier = 1;
       const singleTop = clamp(roundInt(rand(5000000, 10000000)), 5000000, 10000000);
       grossPerNote = Math.min(lot.jackpotPool, singleTop);
       tierName = '👑 一等奖（6+1全中头奖！！）';
       winRed = [...myRed]; winBlue = myBlue;
-    } else if (r < 0.0038 * luck) {
-      // 🔥 二等奖！中 6红 0蓝
+    } else if (r < 0.00015 * luck) {
       tier = 2;
-      grossPerNote = roundInt(rand(150000, 520000));
+      grossPerNote = roundInt(rand(120000, 380000));
       tierName = '🔥 二等奖（6红全中巨奖！）';
       winRed = [...myRed];
       winBlue = pickWrongNums([myBlue], 1, 16)[0];
-    } else if (r < 0.015 * luck) {
-      // 三等奖：5红+1蓝
+    } else if (r < 0.0018 * luck) {
       tier = 3; grossPerNote = 3000; tierName = '✨ 三等奖（5红+1蓝）';
       winRed = [...myRed.slice(0, 5), ...pickWrongNums(myRed, 1, 33)].sort((a, b) => a - b);
       winBlue = myBlue;
-    } else if (r < 0.055 * luck) {
-      // 四等奖：4红+1蓝
+    } else if (r < 0.012 * luck) {
       tier = 4; grossPerNote = 200; tierName = '🎉 四等奖（4红+1蓝）';
       winRed = [...myRed.slice(0, 4), ...pickWrongNums(myRed, 2, 33)].sort((a, b) => a - b);
       winBlue = myBlue;
-    } else if (r < 0.14 * luck) {
-      // 五等奖：3红+1蓝
-      tier = 5; grossPerNote = 10; tierName = '五等奖（小回血）';
+    } else if (r < 0.045 * luck) {
+      tier = 5; grossPerNote = 10; tierName = '五等奖（3红+1蓝）';
       winRed = [...myRed.slice(0, 3), ...pickWrongNums(myRed, 3, 33)].sort((a, b) => a - b);
       winBlue = myBlue;
-    } else if (r < 0.25 * luck) {
-      // 六等奖：中蓝球
+    } else if (r < 0.09 * luck) {
       tier = 6; grossPerNote = 5; tierName = '六等奖（命中蓝球）';
       winRed = [...myRed.slice(0, 1), ...pickWrongNums(myRed, 5, 33)].sort((a, b) => a - b);
       winBlue = myBlue;
@@ -5353,8 +5484,20 @@
     if (!p) return;
     if (act === 'date') {
       if (state.finance.cash < 2000) return showToast('约会需¥2,000', 'error');
-      state.finance.cash -= 2000; p.affection = clamp(p.affection + randInt(7, 13), 0, 100); state.stats.mood = clamp(state.stats.mood + 5, 0, 100);
+      state.finance.cash -= 2000; p.affection = clamp(p.affection + randInt(7, 13), 0, 100); applyStatDelta(state, { mood: 5, energy: -2 });
       showToast(`浪漫约会！感情值升至 ${p.affection}`, 'success');
+    } else if (act === 'travel') {
+      if (state.finance.cash < 8000) return showToast('甜蜜出游需¥8,000', 'error');
+      state.finance.cash -= 8000; p.affection = clamp(p.affection + randInt(12, 18), 0, 100); p.support = clamp(p.support + 3, 0, 100); applyStatDelta(state, { mood: 8, health: 2, energy: 6 });
+      showToast(`与${p.name}甜蜜短途旅行，感情与支持度大涨！`, 'success');
+    } else if (act === 'deep_talk') {
+      p.affection = clamp(p.affection + randInt(4, 8), 0, 100); p.support = clamp(p.support + 2, 0, 100); applyStatDelta(state, { mood: 4, eq: 1, energy: -3 });
+      showToast(`与${p.name}交心长谈，彼此更理解了！`, 'success');
+    } else if (act === 'help_career') {
+      if (state.finance.cash < 5000) return showToast('支持事业需准备¥5,000', 'error');
+      state.finance.cash -= 5000; p.support = clamp(p.support + 5, 0, 100); p.affection = clamp(p.affection + 6, 0, 100);
+      p.quarterlyIncome = roundInt(p.quarterlyIncome * 1.08);
+      showToast(`全力支持${p.name}充电升职，对方年入涨至 ${fmtMoneyShort(p.quarterlyIncome * 4)}！`, 'success');
     } else if (act === 'gift') {
       if (state.finance.cash < 12000) return showToast('精选礼物需¥1.2万', 'error');
       state.finance.cash -= 12000; p.affection = clamp(p.affection + randInt(14, 22), 0, 100); p.support = clamp(p.support + 3, 0, 100);
@@ -5368,9 +5511,9 @@
       const ownAid = (state.parents.fatherAlive || state.parents.motherAlive) ? roundInt(state.origin.marriageAid * (state.romance.exCount === 0 ? 1 : 0.3)) : 0;
       const totalGift = ownAid + p.familyAid;
       state.finance.cash += totalGift; state.romance.status = 'married'; state.romance.marriedQuarters = 1;
-      state.stats.mood = clamp(state.stats.mood + 14, 0, 100);
-      addLog(state, '步入婚姻', `💍 与${p.name}领证举办婚礼！`, `己方家庭资助 ${fmtMoney(ownAid)}，对方家庭支持 ${p.familyAid >= 0 ? '+' : ''}${fmtMoney(p.familyAid)}。`);
-      showToast(`🎉 新婚大喜！双方净支持 ${fmtMoney(totalGift)}`, 'success');
+      state.stats.mood = clamp(state.stats.mood + 14, 0, STAT_CAPS.mood);
+      addLog(state, '步入婚姻', `💍 与${p.name}领证举办婚礼！`, `婚后伴侣年入 ${fmtMoney(p.quarterlyIncome * 4)} 将并入家庭账本。己方资助 ${fmtMoney(ownAid)}，对方支持 ${p.familyAid >= 0 ? '+' : ''}${fmtMoney(p.familyAid)}。`);
+      showToast(`🎉 新婚大喜！伴侣收入已并入家庭账本`, 'success');
     } else if (act === 'baby') {
       if (state.romance.status !== 'married') return showToast('婚后才可备孕生娃', 'warning');
       if (state.children.length >= 3) return showToast('已有3个吞金兽啦！', 'warning');
@@ -5388,7 +5531,7 @@
         addLog(state, '喜得贵子', `👶 宝宝「${c1.name}」平安降生！`, `天赋「${c1.talent}」，正式晋升父母！`);
         showToast(`👶 宝宝「${c1.name}」诞生！`, 'success');
       }
-      state.stats.mood = clamp(state.stats.mood + 12, 0, 100);
+      state.stats.mood = clamp(state.stats.mood + 12, 0, STAT_CAPS.mood);
     } else if (act === 'breakup') {
       const wasMarried = state.romance.status === 'married';
       if (wasMarried) {
@@ -5396,11 +5539,11 @@
         state.finance.cash -= split;
         addLog(state, '离婚', `与${p.name}协议离婚`, `分割流动财产 ${fmtMoney(split)}，各自安好。`);
       } else {
-        addLog(state, '分手', `与${p.name}和平分手`, '挥别错的才能和对的相逢。');
+        addLog(state, '分手', `与${p.name}和平分手`, '挥别错的才能和对的相逢，不合适无需勉强结婚。');
       }
       state.romance.status = 'single'; state.romance.exCount += 1; state.romance.partner = null;
-      state.stats.mood = clamp(state.stats.mood - 10, 0, 100); state.romance.candidates = generateCandidates(state, 'mixed');
-      showToast(wasMarried ? '已协议离婚' : '已和平分手', 'warning');
+      state.stats.mood = clamp(state.stats.mood - 8, 0, STAT_CAPS.mood); state.romance.candidates = generateCandidates(state, 'mixed');
+      showToast(wasMarried ? '已协议离婚' : '已和平分手，继续探索缘分', 'warning');
     }
     checkAchievements(state); autoSave(state); render();
   }
@@ -5408,12 +5551,54 @@
     if (!state.parents.fatherAlive && !state.parents.motherAlive) return;
     if (giveMoney) {
       if (state.finance.cash < 10000) return showToast('现金不足¥1万', 'error');
-      state.finance.cash -= 10000; state.parents.relation = clamp(state.parents.relation + 10, 0, 100); state.parents.health = clamp(state.parents.health + 6, 0, 100); state.stats.mood = clamp(state.stats.mood + 5, 0, 100);
-      showToast('孝敬父母¥1万，二老笑得合不拢嘴！', 'success');
+      state.finance.cash -= 10000;
+      state.origin.familyAssets = (state.origin.familyAssets || 0) + 10000;
+      state.parents.relation = clamp(state.parents.relation + 10, 0, 100);
+      state.parents.health = clamp(state.parents.health + 6, 0, 100);
+      state.stats.mood = clamp(state.stats.mood + 5, 0, STAT_CAPS.mood);
+      showToast('孝敬父母¥1万（已汇入父母资产），二老笑得合不拢嘴！', 'success');
     } else {
-      state.parents.relation = clamp(state.parents.relation + 5, 0, 100); state.stats.mood = clamp(state.stats.mood + 3, 0, 100);
+      state.parents.relation = clamp(state.parents.relation + 5, 0, 100);
+      applyStatDelta(state, { mood: 3, energy: -3 });
       showToast('回家吃了顿家常菜，心里暖洋洋。', 'success');
     }
+    autoSave(state); render();
+  }
+  function toggleParentsLiveIn() {
+    if (!state.parents.fatherAlive && !state.parents.motherAlive) return;
+    if (!state.parents.livingWith) {
+      if (state.assets.houses.length === 0) return showToast('需先拥有自住房才方便接父母同住照顾孙辈', 'warning');
+      state.parents.livingWith = true;
+      state.parents.relation = clamp(state.parents.relation + 8, 0, 100);
+      addLog(state, '家庭同住', '接父母搬来一起住', '长辈帮忙照看孩子、彼此照应（偶尔也可能有生活观念小摩擦）。');
+      showToast('🏡 已接父母搬来同住！可照看家人与孩子', 'success');
+    } else {
+      state.parents.livingWith = false;
+      state.parents.relation = clamp(state.parents.relation - 3, 0, 100);
+      showToast('已安排父母回老屋分住，周末常去探望', 'warning');
+    }
+    autoSave(state); render();
+  }
+  function hireNanny() {
+    if (!Array.isArray(state.nannies)) state.nannies = [];
+    if (state.age < 20) return showToast('需满20岁且独立成家后聘请保姆', 'warning');
+    if (state.nannies.length >= 2) return showToast('最多同时聘请 2 位保姆照顾家人', 'warning');
+    const qSalary = roundInt(12000 * state.city.livingMult);
+    if (state.finance.cash < qSalary) return showToast(`聘请保姆需预付首季工资 ${fmtMoney(qSalary)}`, 'error');
+    state.finance.cash -= qSalary;
+    const nanny = { id: uid(), name: randomFullName('女'), qSalary, quality: randInt(60, 92) };
+    state.nannies.push(nanny);
+    addLog(state, '家庭雇佣', `聘请保姆「${nanny.name}」`, `每季工资 ${fmtMoney(qSalary)}，负责照料老人孩子与家务，减轻精力消耗。`);
+    showToast(`🧹 已聘请保姆 ${nanny.name}（${state.nannies.length}/2）`, 'success');
+    autoSave(state); render();
+  }
+  function fireNanny(nannyId) {
+    if (!Array.isArray(state.nannies)) return;
+    const idx = state.nannies.findIndex(n => n.id === nannyId);
+    if (idx < 0) return;
+    const n = state.nannies[idx];
+    state.nannies.splice(idx, 1);
+    showToast(`已辞退保姆 ${n.name}`, 'warning');
     autoSave(state); render();
   }
   function setChildEduStyle(childId, style) {
@@ -5423,13 +5608,30 @@
     showToast(`已切换 ${c.name} 为「${{ normal: '快乐放养', cram: '课外培优', elite: '精英私教' }[style]}」`, 'success');
     autoSave(state); render();
   }
-  function accompanyChild(childId) {
+  function accompanyChild(childId, mode = 'study') {
     const c = state.children.find(x => x.id === childId);
     if (!c) return;
-    c.bond = clamp(c.bond + 6, 0, 100); c.happiness = clamp(c.happiness + 5, 0, 100);
-    if (c.age <= 18) c.intellect = clamp(c.intellect + 2, 0, 100);
-    state.stats.mood = clamp(state.stats.mood + 3, 0, 100);
-    showToast(`陪伴 ${c.name}，亲子关系升至 ${c.bond}！`, 'success'); autoSave(state); render();
+    if (mode === 'travel') {
+      if (state.finance.cash < 5000) return showToast('亲子出游需¥5,000', 'error');
+      state.finance.cash -= 5000;
+      c.bond = clamp(c.bond + 10, 0, 100); c.happiness = clamp(c.happiness + 10, 0, 100); c.health = clamp(c.health + 3, 0, 100);
+      applyStatDelta(state, { mood: 6, energy: 4 });
+      showToast(`带 ${c.name} 亲子旅游，笑容满面！`, 'success');
+    } else if (mode === 'sport') {
+      c.health = clamp(c.health + 5, 0, 100); c.happiness = clamp(c.happiness + 6, 0, 100); c.bond = clamp(c.bond + 5, 0, 100);
+      applyStatDelta(state, { health: 2, energy: -2, mood: 3 });
+      showToast(`陪 ${c.name} 户外运动，体格棒棒！`, 'success');
+    } else if (mode === 'talk') {
+      c.bond = clamp(c.bond + 8, 0, 100); c.happiness = clamp(c.happiness + 6, 0, 100);
+      applyStatDelta(state, { mood: 4, eq: 1, energy: -2 });
+      showToast(`和 ${c.name} 成长谈心，心更贴近了！`, 'success');
+    } else {
+      c.bond = clamp(c.bond + 6, 0, 100); c.happiness = clamp(c.happiness + 4, 0, 100);
+      if (c.age <= 18) c.intellect = clamp(c.intellect + 2, 0, 95);
+      applyStatDelta(state, { mood: 3, energy: -3 });
+      showToast(`陪伴辅导 ${c.name} 学习成长，亲密度 ${c.bond}！`, 'success');
+    }
+    autoSave(state); render();
   }
   function helpChildHouse(childId) {
     const c = state.children.find(x => x.id === childId);
@@ -6162,7 +6364,7 @@
                   <span class="badge badge-primary">${getLifeStageLabel(s)}</span>
                 </div>
                 <div class="text-xs muted truncate mt-1">
-                  ${yearNow}年 · ${s.education.level}${s.education.major ? `(${s.education.major})` : ''} · ${s.career.hasJob || s.career.isRetired ? s.career.title : s.education.schoolName}
+                  ${yearNow}年 · ${s.education.level}${s.education.major ? `(${s.education.major})` : ''} · ${s.career.hasJob || s.career.isRetired ? s.career.title : s.education.schoolName}${s.career.hasJob && s.career.quarterlySalary > 0 ? ` · 月薪 ${fmtMoneyShort(roundInt(s.career.quarterlySalary / 3))} / 年 ${fmtMoneyShort(s.career.quarterlySalary * 4)}` : ''}
                 </div>
               </div>
             </div>
@@ -6282,7 +6484,7 @@
           </div>
         </header>
 
-        <main class="fade-in">${body}</main>
+        <main>${body}</main>
       </div>
     `;
   }
@@ -7015,22 +7217,29 @@
         <div class="space-y-4">
           ${s.finance.ventures.length ? `
             <div class="card p-4 space-y-3">
-              <h3 class="text-base font-bold" style="margin:0;">🚀 我创办的企业（${s.finance.ventures.length}/5）</h3>
+              <h3 class="text-base font-bold" style="margin:0;">🚀 我创办的企业（${s.finance.ventures.length}/3）</h3>
               <div class="space-y-3">
                 ${s.finance.ventures.map(v => {
-                  const mktCost = roundInt(Math.max(8000, Math.min(350000, v.valuation * 0.08)));
+                  const invCost = roundInt(Math.max(15000, Math.min(5000000, v.valuation * 0.18)));
+                  const mktCost = roundInt(Math.max(8000, Math.min(800000, v.valuation * 0.08)));
+                  const usedQ = v.actionUsedQ === (s.age * 4 + s.quarter);
+                  const invP = getVentureActionProb(s, v, 'invest');
+                  const mktP = getVentureActionProb(s, v, 'marketing');
+                  const fundP = getVentureActionProb(s, v, 'fundraise');
+                  const moProfit = roundInt((v.lastProfit || v.quarterlyProfit || 0) / 3);
+                  const yrProfit = roundInt((v.lastProfit || v.quarterlyProfit || 0) * 4);
                   return `
                     <div class="quote-card text-xs">
                       <div class="flex flex-wrap justify-between gap-2">
-                        <div class="flex flex-wrap items-center gap-1"><strong class="text-base">${escapeHtml(v.name)}</strong><span class="badge badge-primary">${v.industry}</span><span class="badge badge-warning">${stages[v.stage]}</span>${(v.marketingBoost || 0) > 0.2 ? `<span class="badge badge-success">🔥 流量热度 +${Math.round(v.marketingBoost * 12)}%</span>` : ''}</div>
+                        <div class="flex flex-wrap items-center gap-1"><strong class="text-base">${escapeHtml(v.name)}</strong><span class="badge badge-primary">${v.industry}</span><span class="badge badge-warning">${stages[v.stage]}</span>${usedQ ? '<span class="badge badge-muted">本季已操作</span>' : ''}</div>
                         <div class="tabular">估值 <strong class="text-primary">${fmtMoney(v.valuation)}</strong> · 持股${v.equity}%</div>
                       </div>
-                      <div class="muted tabular">运营 ${v.quartersActive} 季 · ${v.fundedRound} 轮融资 · <strong class="${v.lastProfit >= 0 ? 'text-success' : 'text-error'}">上季 ${v.lastProfit >= 0 ? '+' : ''}${fmtMoney(v.lastProfit)}</strong></div>
+                      <div class="muted tabular">运营 ${v.quartersActive} 季 · ${v.fundedRound} 轮融资 · <strong class="${moProfit >= 0 ? 'text-success' : 'text-error'}">月均 ${moProfit >= 0 ? '+' : ''}${fmtMoneyShort(moProfit)} / 年化 ${yrProfit >= 0 ? '+' : ''}${fmtMoneyShort(yrProfit)}</strong></div>
                       <div class="flex flex-wrap gap-2">
-                        <button onclick="window.LIFE.ventureAction('${v.id}','invest')" class="btn btn-primary btn-sm">扩产研发 (${fmtMoneyShort(roundInt(Math.max(20000, v.valuation * 0.16)))})</button>
-                        <button onclick="window.LIFE.ventureAction('${v.id}','marketing')" class="btn btn-ghost btn-sm">📣 营销破圈 (${fmtMoneyShort(mktCost)})</button>
+                        <button onclick="window.LIFE.ventureAction('${v.id}','invest')" ${usedQ ? 'disabled' : ''} class="btn btn-primary btn-sm">扩产(${fmtMoneyShort(invCost)}·${invP}%)</button>
+                        <button onclick="window.LIFE.ventureAction('${v.id}','marketing')" ${usedQ ? 'disabled' : ''} class="btn btn-ghost btn-sm">📣 营销(${fmtMoneyShort(mktCost)}·${mktP}%)</button>
                         ${!v.isIPO ? `
-                          <button onclick="window.LIFE.ventureAction('${v.id}','fundraise')" class="btn btn-ghost btn-sm">💼 路演融资</button>
+                          <button onclick="window.LIFE.ventureAction('${v.id}','fundraise')" ${usedQ ? 'disabled' : ''} class="btn btn-ghost btn-sm">💼 融资(${fundP}%)</button>
                           <button onclick="window.LIFE.ventureAction('${v.id}','ipo')" ${v.valuation < 12000000 || v.stage < 2 ? 'disabled' : ''} class="btn btn-ghost btn-sm">🔔 冲刺IPO</button>
                         ` : ''}
                         <button onclick="window.LIFE.ventureAction('${v.id}','exit')" class="btn btn-ghost btn-sm">出售套现</button>
@@ -7044,8 +7253,11 @@
 
           <div class="card p-4 space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <h3 class="text-base font-bold" style="margin:0;">💡 18条多元创业赛道（草根16岁起航 · 科技直冲IPO）</h3>
-              <span class="text-xs muted">最多同时掌舵 5 家公司</span>
+              <div>
+                <h3 class="text-base font-bold" style="margin:0;">💡 多元创业赛道（草根兼职可做 · 正式创业需离职/硕博）</h3>
+                <div class="text-xs muted">每家公司每季最多重点操作 1 次（扩产/营销/融资），均有真实成败概率</div>
+              </div>
+              ${s.career && s.career.hasJob && !s.career.isRetired && s.career.trackId !== 'freelance' ? `<button onclick="window.LIFE.resignJob()" class="btn btn-danger btn-sm">辞职创业</button>` : '<span class="text-xs muted">最多同时掌舵 3 家公司</span>'}
             </div>
 
             <div class="filter-pills">
@@ -7056,9 +7268,7 @@
 
             <div class="grid grid-auto-3 gap-3">
               ${filteredStartups.map(tpl => {
-                const minAge = tpl.minAge || 18;
-                const okStat = s.stats.intellect >= tpl.minInt && s.stats.eq >= tpl.minEq;
-                const can = s.age >= minAge && okStat && s.finance.cash >= tpl.cost && s.finance.ventures.length < 5;
+                const chk = canLaunchStartupCheck(s, tpl);
                 return `
                   <div class="quote-card text-xs">
                     <div class="space-y-1">
@@ -7071,7 +7281,7 @@
                         <span class="${s.stats.eq >= tpl.minEq ? 'text-success' : 'text-error'}">情商≥${tpl.minEq}</span>
                       </div>
                     </div>
-                    <button onclick="window.LIFE.launchStartup('${tpl.id}')" ${can ? '' : 'disabled'} class="btn btn-primary w-full">${s.age < minAge ? `需满${minAge}岁启动` : (!okStat ? '能力未达标' : (s.finance.cash < tpl.cost ? '启动金不足' : (s.finance.ventures.length >= 5 ? '已达5家上限' : '注册公司创业')))}</button>
+                    <button onclick="window.LIFE.launchStartup('${tpl.id}')" ${chk.ok ? '' : 'disabled'} class="btn btn-primary w-full">${chk.ok ? '注册公司创业' : escapeHtml(chk.reason)}</button>
                   </div>
                 `;
               }).join('')}
@@ -7245,7 +7455,7 @@
           <div class="lotto-hero space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <div class="text-xs muted">🎟️ 人间百年官方幸运彩票站 · 万一真的中大奖呢！</div>
+                <div class="text-xs muted">🎟️ 第 ${s.birthYear + s.age}-Q${s.quarter} 期 · 幸运彩票站（已下调至贴合现实低概率）</div>
                 <div class="flex flex-wrap items-baseline gap-2 mt-1">
                   <span class="text-xs font-bold">🏆 本季头奖超级奖池</span>
                   <span class="text-2xl font-extrabold tabular text-error">${fmtMoney(lot.jackpotPool)}</span>
@@ -7553,19 +7763,47 @@
           </div>
         </div>
 
-        <div class="card p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
-          <div>
-            <div class="flex items-center gap-2"><strong class="text-sm">🏡 原生家庭 · ${s.origin.label}</strong><span class="badge badge-muted">亲密 ${s.parents.relation}</span></div>
-            <div class="muted mt-1">
-              父：${s.parents.fatherAlive ? `${s.parents.fatherAge}岁 ${s.origin.fatherJob}` : '已故'} ｜
-              母：${s.parents.motherAlive ? `${s.parents.motherAge}岁 ${s.origin.motherJob}` : '已故'}
+        <div class="card p-4 space-y-3 text-xs">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <strong class="text-sm">🏡 原生家庭 · ${s.origin.label}</strong>
+                <span class="badge badge-muted">亲密 ${s.parents.relation}</span>
+                <span class="badge ${s.parents.health >= 65 ? 'badge-success' : (s.parents.health >= 40 ? 'badge-warning' : 'badge-error')}">健康 ${s.parents.health || 75}</span>
+                <span class="badge badge-primary tabular">资产 ${fmtMoneyShort(s.origin.familyAssets || 0)}</span>
+                ${s.parents.livingWith ? '<span class="badge badge-success">已同住</span>' : ''}
+              </div>
+              <div class="muted mt-1">
+                父：${s.parents.fatherAlive ? `${s.parents.fatherAge}岁 ${s.origin.fatherJob}` : '已故'} ｜
+                母：${s.parents.motherAlive ? `${s.parents.motherAge}岁 ${s.origin.motherJob}` : '已故'}
+              </div>
             </div>
+            ${anyParent ? `
+              <div class="flex flex-wrap gap-1.5">
+                <button onclick="window.LIFE.visitParents(false)" class="btn btn-ghost btn-sm">回家探望</button>
+                <button onclick="window.LIFE.visitParents(true)" ${s.finance.cash < 10000 ? 'disabled' : ''} class="btn btn-primary btn-sm">孝敬¥1万</button>
+                ${s.age >= 20 ? `<button onclick="window.LIFE.toggleParentsLiveIn()" class="btn btn-ghost btn-sm">${s.parents.livingWith ? '安排分住' : '接来同住'}</button>` : ''}
+              </div>
+            ` : ''}
           </div>
-          ${anyParent ? `
-            <div class="flex gap-2">
-              <button onclick="window.LIFE.visitParents(false)" class="btn btn-ghost btn-sm">回家探望</button>
-              <button onclick="window.LIFE.visitParents(true)" ${s.finance.cash < 10000 ? 'disabled' : ''} class="btn btn-primary btn-sm">孝敬¥1万</button>
+          ${s.age >= 20 ? `
+            <div class="divider-t flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <strong>🧹 家庭保姆（${(s.nannies || []).length}/2）</strong>
+                <span class="muted"> — 每季工资约 ${fmtMoneyShort(roundInt(12000 * s.city.livingMult))}，照料老人孩子并提升精力（偶有突发小事）</span>
+              </div>
+              <button onclick="window.LIFE.hireNanny()" ${(s.nannies || []).length >= 2 ? 'disabled' : ''} class="btn btn-primary btn-xs">+ 聘请保姆</button>
             </div>
+            ${(s.nannies || []).length > 0 ? `
+              <div class="flex flex-wrap gap-2">
+                ${s.nannies.map(n => `
+                  <div class="subtle-box px-2.5 py-1.5 flex items-center gap-2">
+                    <span>${escapeHtml(n.name)}（口碑 ${n.quality} · ${fmtMoneyShort(n.qSalary)}/季）</span>
+                    <button onclick="window.LIFE.fireNanny('${n.id}')" class="btn btn-danger btn-xs">辞退</button>
+                  </div>
+                `).join('')}
+              </div>
+            ` : ''}
           ` : ''}
         </div>
 
@@ -7575,19 +7813,22 @@
           <div class="card p-4 space-y-4">
             <div class="flex flex-wrap justify-between gap-2">
               <div>
-                <div class="flex items-center gap-2"><strong class="text-lg">${escapeHtml(p.name)}</strong><span class="badge ${s.romance.status === 'married' ? 'badge-success' : 'badge-primary'}">${s.romance.status === 'married' ? `已婚 · 携手${Math.floor(s.romance.marriedQuarters / 4)}年` : `热恋${s.romance.datingQuarters}季`}</span></div>
+                <div class="flex items-center gap-2"><strong class="text-lg">${escapeHtml(p.name)}</strong><span class="badge ${s.romance.status === 'married' ? 'badge-success' : 'badge-primary'}">${s.romance.status === 'married' ? `已婚 · 携手${Math.floor(s.romance.marriedQuarters / 4)}年` : `恋爱中 ${s.romance.datingQuarters}季（可不婚/可分手）`}</span></div>
                 <div class="text-xs muted mt-1">${p.gender} · ${p.age}岁${p.height ? ` · ${p.height}cm` : ''} · ${p.job} · ${p.source}</div>
               </div>
               <div class="text-right"><div class="text-xs muted">感情值</div><div class="text-lg font-extrabold tabular text-primary">${p.affection}/100</div></div>
             </div>
             <div class="grid grid-auto-2 gap-2 text-xs">
               <div class="subtle-box p-3"><div class="muted">家庭条件</div><div class="font-bold text-sm mt-1">${p.familyLabel}</div><div class="muted mt-1">${p.familyDesc}</div></div>
-              <div class="subtle-box p-3"><div class="muted">对象年收入</div><div class="font-bold text-sm tabular text-success mt-1">${fmtMoney(p.quarterlyIncome * 4)} / 年</div><div class="muted mt-1">婚后按季并入家庭账本</div></div>
+              <div class="subtle-box p-3"><div class="muted">对象年收入</div><div class="font-bold text-sm tabular text-success mt-1">月 ${fmtMoneyShort(roundInt(p.quarterlyIncome / 3))} / 年 ${fmtMoneyShort(p.quarterlyIncome * 4)}</div><div class="muted mt-1">${s.romance.status === 'married' ? '已并入家庭账本' : '婚后按季并入家庭账本'}</div></div>
               <div class="subtle-box p-3"><div class="muted">对你的支持度</div><div class="font-bold text-sm tabular text-primary mt-1">${p.support} / 100</div><div class="muted mt-1">${p.support >= 75 ? '神仙队友，事业创业强力加持！' : (p.support >= 55 ? '相互扶持稳健同行' : '需多沟通磨合')}</div></div>
               <div class="subtle-box p-3"><div class="muted">性格 · 颜值 ${p.beauty}</div><div class="font-bold text-sm mt-1">${p.personality}</div><div class="muted mt-1">${p.personalityDesc}</div></div>
             </div>
-            <div class="flex flex-wrap gap-2">
+            <div class="flex flex-wrap gap-1.5">
               <button onclick="window.LIFE.partnerInteract('date')" class="btn btn-ghost btn-sm">🍽️ 约会(¥2千)</button>
+              <button onclick="window.LIFE.partnerInteract('deep_talk')" class="btn btn-ghost btn-sm">💬 交心沟通</button>
+              <button onclick="window.LIFE.partnerInteract('travel')" class="btn btn-ghost btn-sm">✈️ 甜蜜出游(¥8千)</button>
+              <button onclick="window.LIFE.partnerInteract('help_career')" class="btn btn-ghost btn-sm">📈 支持事业(¥5千)</button>
               <button onclick="window.LIFE.partnerInteract('gift')" class="btn btn-ghost btn-sm">🎁 送礼(¥1.2万)</button>
               ${s.romance.status === 'dating'
                 ? `<button onclick="window.LIFE.partnerInteract('propose')" class="btn btn-primary btn-sm">💍 求婚领证办婚礼</button>`
@@ -7665,8 +7906,11 @@
                     </div>
                   </div>
                 ` : ''}
-                <div class="flex flex-wrap gap-2">
-                  <button onclick="window.LIFE.accompanyChild('${c.id}')" class="btn btn-ghost btn-sm">💬 陪伴辅导</button>
+                <div class="flex flex-wrap gap-1.5">
+                  <button onclick="window.LIFE.accompanyChild('${c.id}','study')" class="btn btn-ghost btn-sm">📚 辅导学习</button>
+                  <button onclick="window.LIFE.accompanyChild('${c.id}','travel')" class="btn btn-ghost btn-sm">✈️ 亲子出游(¥5千)</button>
+                  <button onclick="window.LIFE.accompanyChild('${c.id}','sport')" class="btn btn-ghost btn-sm">⚽ 户外运动</button>
+                  <button onclick="window.LIFE.accompanyChild('${c.id}','talk')" class="btn btn-ghost btn-sm">💬 成长谈心</button>
                   ${c.age >= 22 && !c.helpedHouse ? `<button onclick="window.LIFE.helpChildHouse('${c.id}')" class="btn btn-primary btn-sm">🏠 资助婚房(${fmtMoneyShort(roundInt(350000 * s.city.houseMult * 0.75))})</button>` : (c.helpedHouse ? '<span class="badge badge-success">✓ 已资助安家</span>' : '')}
                 </div>
               </div>
@@ -8225,6 +8469,40 @@
     `;
   }
 
+  function openIncidentModal(inc) {
+    if (!inc) return;
+    const root = document.getElementById('modal-root');
+    if (!root) return;
+    setModalLock(true);
+    const isGood = Boolean(inc.good);
+    const pct = isGood ? 100 : (inc.impact && inc.impact.includes('父母家底') ? 85 : 90);
+    root.innerHTML = `
+      <div class="modal-backdrop" onclick="if(event.target===this) window.LIFE.closeModal()">
+        <div class="modal-box space-y-3" style="max-width:440px;">
+          <div class="modal-head flex items-center justify-between gap-2">
+            <div>
+              <span class="badge ${isGood ? 'badge-success' : 'badge-error'}">${isGood ? '✨ 本季奇遇' : '⚠️ 突发事件处理'}</span>
+              <h3 class="text-base font-bold mt-1" style="margin-bottom:0;">${escapeHtml(inc.title || '突发情况')}</h3>
+            </div>
+            <button onclick="window.LIFE.closeModal()" class="btn btn-ghost btn-sm shrink-0">关闭</button>
+          </div>
+          <div class="subtle-box p-3 text-xs leading-relaxed">
+            <strong>📋 发生情况：</strong>${escapeHtml(inc.text || '')}
+          </div>
+          <div class="subtle-box p-3 text-xs space-y-1.5">
+            <div><strong>🛠️ 处理方案：</strong>${isGood ? '顺势接住好运与收获' : (state.age < 18 ? '由父母及家庭第一时间兜底处置' : '已按当前状态完成应急处置')}</div>
+            <div><strong>📊 结算结果：</strong><strong class="${isGood ? 'text-success' : 'text-error'}">${escapeHtml(inc.impact || '无额外损失')}</strong></div>
+            <div class="pt-1">
+              <div class="flex justify-between muted mb-1"><span>事件处理完成度</span><strong class="tabular">${pct}%</strong></div>
+              <div class="bar-track" style="margin-top:0;"><div class="bar-fill" style="width:${pct}%;background:${isGood ? 'var(--success)' : 'var(--primary)'};"></div></div>
+            </div>
+          </div>
+          <button onclick="window.LIFE.closeModal()" class="btn btn-primary w-full">知道了，继续人生 →</button>
+        </div>
+      </div>
+    `;
+  }
+
   function closeModal() { setModalLock(false); const r = document.getElementById('modal-root'); if (r) r.innerHTML = ''; }
 
   function switchCareer(trackId) {
@@ -8334,6 +8612,7 @@
     refreshMatch: refreshMatchCandidates, pursue: pursueCandidate, partnerInteract, visitParents,
     setChildStyle: setChildEduStyle, accompanyChild, helpChildHouse,
     openSaveModal, saveToSlot, loadFromSlot, deleteSlot, copySaveCode, importSaveCode, exportJsonFile, importJsonFile, interactRelation,
+    resignJob, toggleParentsLiveIn, hireNanny, fireNanny, openIncidentModal,
     openCareerModal, openYearSummary: openYearSummaryModal, closeModal, switchCareer,
     __debugState: () => state
   };
