@@ -591,6 +591,134 @@
     { league: '⚽ 意甲米兰德比', home: '国际米兰', away: 'AC米兰', odds: [1.95, 3.35, 3.20] }
   ];
 
+  // =========================================================================
+  // 6. v5.6 全阶段常规选项与突发事件大扩容（大幅降低重复感）
+  // =========================================================================
+  const EXTRA_STAGE_CHOICES = {
+    infant: [
+      { id: 'inf_music', slot: 'grow', title: '听古典乐与童谣磨耳朵 · 节奏感拉满', tag: '音乐启蒙', desc: '跟着节拍拍小手摇晃，艺术感知悄悄萌芽！', preview: '魅力+3 · 智力+2 · 心态+4', run: (st, a) => ({ text: '听到欢快旋律就手舞足蹈，全家夸你天生乐感好！', deltas: a.delta(st, { charm: 3, intellect: 2, mood: 4 }) }) },
+      { id: 'inf_zoo', slot: 'health', title: '逛动物园看大熊猫与长颈鹿', tag: '探索自然', desc: '第一次见到毛茸茸的大动物，眼睛瞪得圆溜溜！', preview: '心态+6 · 智力+2 · 健康+2', run: (st, a) => ({ text: '指着大熊猫咯咯笑了一整天，回家睡得格外香甜！', deltas: a.delta(st, { mood: 6, intellect: 2, health: 2 }) }) },
+      { id: 'inf_blocks', slot: 'grow', title: '挑战大颗粒积木搭高塔', tag: '动手协调', desc: '推倒重来乐此不疲，空间思维与手眼协调稳步提升。', preview: '智力+4 · 心态+3', run: (st, a) => ({ text: '居然一口气搭出十层不倒的城堡，爸妈赶紧拍照发朋友圈！', deltas: a.delta(st, { intellect: 4, mood: 3 }) }) },
+      { id: 'inf_swim', slot: 'health', title: '婴儿恒温抚触游泳课', tag: '体格启蒙', desc: '在水里扑腾得像条小鱼，胃口和睡眠都变好了！', preview: '健康+5 · 心态+4', run: (st, a) => ({ text: '游完泳一口气喝完一大瓶奶，小身板越来越结实！', deltas: a.delta(st, { health: 5, mood: 4 }) }) }
+    ],
+    kindergarten: [
+      { id: 'kg_lego', slot: 'grow', title: '拼装机械齿轮乐高 · 当小小发明家', tag: '逻辑启蒙', desc: '照着图纸专注拼了整个下午，逻辑和耐心同步飙升！', preview: '智力+4 · 心态+3', run: (st, a) => ({ text: '拼出能转动的摩天轮，在幼儿园展示角火了一周！', deltas: a.delta(st, { intellect: 4, mood: 3 }) }) },
+      { id: 'kg_bike', slot: 'health', title: '公园练习平衡车与小轮滑', tag: '运动达人', desc: '摔了两跤拍拍灰爬起来继续冲，平衡感一流！', preview: '健康+5 · 魅力+2 · 心态+4', run: (st, a) => ({ text: '在小区广场滑得风驰电掣，成了小朋友里的孩子王！', deltas: a.delta(st, { health: 5, charm: 2, mood: 4 }) }) },
+      { id: 'kg_bake', slot: 'social', title: '和爸妈一起揉面烤手工小饼干', tag: '温馨亲子', desc: '脸上沾满面粉笑成花猫，亲子关系甜度拉满！', preview: '心态+6 · 情商+2 · 父母亲密+4', run: (st, a) => { if (st.parents) st.parents.relation = a.clamp(st.parents.relation + 4, 0, 100); return { text: '烤出香喷喷的小熊饼干分给邻居，大家直夸你心灵手巧！', deltas: a.delta(st, { mood: 6, eq: 2 }) }; } },
+      { id: 'kg_story', slot: 'social', title: '主动上台讲童话故事当小小主持人', tag: '表达自信', desc: '声音洪亮表情丰富，从小练就大场面不怯场的胆量！', preview: '情商+4 · 魅力+4 · 心态+3', run: (st, a) => ({ text: '讲完故事收获雷鸣般掌声，老师奖了你三朵小红花！', deltas: a.delta(st, { eq: 4, charm: 4, mood: 3 }) }) }
+    ],
+    primary: [
+      { id: 'pri_robot', slot: 'grow', title: '报名少儿编程与机器人社团', tag: '科技新星', desc: '写代码让小车自动循迹避障，理科思维遥遥领先！', preview: '智力+5 · 学业+4 · 心态+2', run: (st, a) => { st.education.studyEffort = a.clamp(st.education.studyEffort + 4, 0, 100); return { text: '带队拿到区里青少年科创二等奖，科技感直接拉满！', deltas: a.delta(st, { intellect: 5, mood: 2 }) }; } },
+      { id: 'pri_calli', slot: 'grow', title: '静心练硬笔书法与古诗背诵', tag: '腹有诗书', desc: '字迹工整清秀，语文作文卷面分直接起飞！', preview: '智力+3 · 魅力+3 · 心态+3', run: (st, a) => ({ text: '一笔一划写出全班最漂亮的作业本，语文老师天天拿你当范本！', deltas: a.delta(st, { intellect: 3, charm: 3, mood: 3 }) }) },
+      { id: 'pri_camp', slot: 'health', title: '参加野外自然研学夏令营', tag: '独立历练', desc: '自己搭帐篷辨认植物星空，离开父母也能照顾好自己！', preview: '健康+5 · 情商+3 · 心态+5', run: (st, a) => ({ text: '在山谷里看见漫天银河，胆量和独立性突飞猛进！', deltas: a.delta(st, { health: 5, eq: 3, mood: 5 }) }) },
+      { id: 'pri_market', slot: 'wealth', title: '参加校园跳蚤市场摆摊卖旧书玩具', tag: '财商启蒙', desc: '自己定价、吆喝讲价，人生第一桶零花钱到手！', preview: '现金+¥350 · 情商+4 · 心态+4', run: (st, a) => { st.finance.cash += 350; return { text: '巧舌如簧清光全部闲置，喜提 ¥350 巨款，初尝经商乐趣！', deltas: a.delta(st, { eq: 4, mood: 4 }) }; } },
+      { id: 'pri_swim', slot: 'health', title: '苦练自由泳与体能拉伸', tag: '强身健体', desc: '坚持一季体育课次次满分，个子也悄悄往上蹿！', preview: '健康+6 · 魅力+2 · 心态+3', run: (st, a) => ({ text: '游得像条小飞鱼，校运会轻松拿下年级前三！', deltas: a.delta(st, { health: 6, charm: 2, mood: 3 }) }) }
+    ],
+    middle: [
+      { id: 'mid_debate', slot: 'social', title: '加入校辩论队 · 舌战群儒练口才', tag: '思辨达人', desc: '查资料、写立论、拆漏洞，逻辑和表达能力双双起飞！', preview: '情商+4 · 智力+3 · 魅力+3', run: (st, a) => ({ text: '决赛一辩陈词技惊四座，喜提“最佳辩手”奖杯！', deltas: a.delta(st, { eq: 4, intellect: 3, charm: 3, mood: 4 }) }) },
+      { id: 'mid_band', slot: 'wild', title: '和同学组校园乐队排练吉他/架子鼓', tag: '青春滚烫', desc: '艺术节一曲燃爆操场，全年级都知道你的名字！', preview: '魅力+6 · 心态+7 · 学业-2', run: (st, a) => { st.education.studyEffort = a.clamp(st.education.studyEffort - 2, 0, 100); return { text: '聚光灯下扫弦的瞬间，台下尖叫声掀翻屋顶，青春无悔！', deltas: a.delta(st, { charm: 6, mood: 7, eq: 2 }) }; } },
+      { id: 'mid_lab', slot: 'grow', title: '泡在物理化学实验室搞趣味实验', tag: '理科狂人', desc: '把课本公式变成亲手做出的奇妙反应，理综开窍！', preview: '智力+5 · 学业+5', run: (st, a) => { st.education.studyEffort = a.clamp(st.education.studyEffort + 5, 0, 100); return { text: '实验报告被老师评为典范，物理化学从此稳居前列！', deltas: a.delta(st, { intellect: 5, mood: 2 }) }; } },
+      { id: 'mid_bball', slot: 'health', title: '放学雷打不动打篮球/踢足球', tag: '热血球场', desc: '挥洒汗水释放学业压力，长高塑形两不误！', preview: '健康+6 · 魅力+3 · 心态+5', run: (st, a) => ({ text: '班级联赛砍下全场最高分，球技和兄弟情一起升温！', deltas: a.delta(st, { health: 6, charm: 3, mood: 5 }) }) },
+      { id: 'mid_essay', slot: 'wealth', title: '给青少年杂志投稿科幻/青春小说', tag: '小小作家', desc: '把脑洞写成文字居然过稿了，收到人生第一笔稿费！', preview: '现金+¥800 · 智力+3 · 魅力+3', run: (st, a) => { st.finance.cash += 800; return { text: '印着自己名字的杂志寄到学校，稿费 ¥800 请死党喝奶茶！', deltas: a.delta(st, { intellect: 3, charm: 3, mood: 6 }) }; } }
+    ],
+    high: [
+      { id: 'hi_oly', slot: 'grow', title: '冲刺数学/信息学学科竞赛集训', tag: '竞赛尖兵', desc: '高强度硬核刷题，打通降维打击高考的任督二脉！', preview: '智力+6 · 学业+7 · 健康-2', run: (st, a) => { st.education.studyEffort = a.clamp(st.education.studyEffort + 7, 0, 100); return { text: '省赛拿到亮眼名次，回来看高考压轴题简直如履平地！', deltas: a.delta(st, { intellect: 6, health: -2, mood: 3 }) }; } },
+      { id: 'hi_study_grp', slot: 'social', title: '和学霸同桌组晚自习互助小组', tag: '共同进步', desc: '互相讲题查漏补缺，备考路上不再孤单！', preview: '智力+4 · 情商+3 · 心态+4', run: (st, a) => { st.education.studyEffort = a.clamp(st.education.studyEffort + 5, 0, 100); return { text: '你讲数学他讲英语，两人模拟考双双杀进年级前五十！', deltas: a.delta(st, { intellect: 4, eq: 3, mood: 4 }) }; } },
+      { id: 'hi_run', slot: 'health', title: '晚自习后夜跑操场五公里减压', tag: '自律燃脂', desc: '风吹散了刷题的烦躁，睡得更香、白天才有精力卷！', preview: '健康+6 · 心态+6 · 精力+4', run: (st, a) => ({ text: '戴着耳机在操场跑完五公里，焦虑清零、精神焕发！', deltas: a.delta(st, { health: 6, mood: 6, energy: 4 }) }) },
+      { id: 'hi_note', slot: 'wealth', title: '整理各科高分错题笔记卖给学弟学妹', tag: '学霸变现', desc: '排版清晰、重点突出，成了学校打印店爆款资料！', preview: '现金+¥1,800 · 智力+3 · 情商+2', run: (st, a) => { st.finance.cash += 1800; return { text: '笔记一传十十传百，轻松入账 ¥1,800，自己顺带又复习了一遍！', deltas: a.delta(st, { intellect: 3, eq: 2, mood: 4 }) }; } },
+      { id: 'hi_speech', slot: 'social', title: '百日誓师/校庆晚会担任学生代表发言', tag: '校园焦点', desc: '脱稿演讲金句频出，自信气质惊艳全校师生！', preview: '魅力+5 · 情商+4 · 心态+5', run: (st, a) => ({ text: '演讲视频在校友群刷屏，整个人气场都打开了！', deltas: a.delta(st, { charm: 5, eq: 4, mood: 5 }) }) }
+    ],
+    university: [
+      { id: 'uni_intern', slot: 'wealth', title: '寒暑假进头部名企做硬核实习', tag: '履历镀金', desc: '提前摸清职场规则、攒下亮眼简历，还能拿实习工资！', preview: '现金+¥1.2万 · 情商+4 · 智力+3', run: (st, a) => { st.finance.cash += 12000; return { text: '实习表现优异拿下部门主管亲笔推荐信，还净攒 ¥1.2万！', deltas: a.delta(st, { eq: 4, intellect: 3, mood: 3, health: -2 }) }; } },
+      { id: 'uni_exchange', slot: 'grow', title: '申请海外名校一学期交换生项目', tag: '国际视野', desc: '走出舒适圈看世界，英语口语与跨文化眼界暴涨！', preview: '花¥1.5万 · 智力+5 · 魅力+4 · 心态+6', cost: 15000, run: (st, a) => { st.finance.cash -= 15000; return { text: '在异国校园结交各国好友，格局和履历含金量直接跃升！', deltas: a.delta(st, { intellect: 5, charm: 4, mood: 6 }) }; } },
+      { id: 'uni_tutor', slot: 'wealth', title: '周末做高三一对一金牌家教', tag: '知识变现', desc: '时薪高还体面，顺带锻炼了沟通与耐心！', preview: '现金+¥6,500 · 情商+3 · 智力+2', run: (st, a) => { st.finance.cash += 6500; return { text: '学生月考猛涨40分，家长大方结款 ¥6,500 还给你介绍了新学员！', deltas: a.delta(st, { eq: 3, intellect: 2, mood: 3 }) }; } },
+      { id: 'uni_hack', slot: 'grow', title: '组队参加全国大学生创新创业/编程大赛', tag: '硬核获奖', desc: '通宵打磨作品站上全国领奖台，简历直接封神！', preview: '现金+¥8,000 · 智力+5 · 情商+3 · 健康-3', run: (st, a) => { st.finance.cash += 8000; return { text: '一举斩获全国金奖与 ¥8,000 奖金，多家投资人现场递名片！', deltas: a.delta(st, { intellect: 5, eq: 3, health: -3, mood: 6 }) }; } },
+      { id: 'uni_fit', slot: 'health', title: '泡学校健身房 + 戒掉深夜泡面外卖', tag: '校园蜕变', desc: '大学四年是最好的整容院，体态气质脱胎换骨！', preview: '健康+6 · 魅力+5 · 心态+4', run: (st, a) => ({ text: '体脂率降到完美区间，连暗恋对象都主动找你借笔记！', deltas: a.delta(st, { health: 6, charm: 5, mood: 4 }) }) },
+      { id: 'uni_club', slot: 'social', title: '竞选学生会/热门社团社长拉赞助', tag: '社牛历练', desc: '从零拉来商铺赞助办百人音乐节，资源整合能力大涨！', preview: '情商+5 · 魅力+4 · 现金+¥2,500', run: (st, a) => { st.finance.cash += 2500; return { text: '活动办得风生水起，赞助商直接邀你毕业后去市场部！', deltas: a.delta(st, { eq: 5, charm: 4, mood: 4 }) }; } }
+    ],
+    work: [
+      { id: 'wk_cert', slot: 'grow', title: '利用周末考取行业高含金量执业资格证', tag: '硬核加薪', desc: 'CPA/一建/软考/PMP 拿证即身价倍增，公司还发津贴！', preview: '智力+4 · 奖金+¥1.5万 · 健康-2', run: (st, a) => { st.finance.cash += 15000; if (st.career.hasJob) st.career.quarterlySalary = a.round(st.career.quarterlySalary * 1.05); return { text: '一把考过核心资格证！单位发了 ¥1.5万 津贴还顺手调了薪！', deltas: a.delta(st, { intellect: 4, health: -2, mood: 5 }) }; } },
+      { id: 'wk_cross', slot: 'grow', cond: (s) => s.career.hasJob && !s.career.isRetired, title: '主动请缨牵头跨部门重点攻坚项目', tag: '升职跳板', desc: '别人躲着走的硬骨头你来啃，做成了就是升职头号功臣！', preview: '绩效+14 · 情商+4 · 精力-5', run: (st, a) => { st.career.performance = a.clamp((st.career.performance || 50) + 14, 0, 100); return { text: '硬是把卡壳半年的跨部门项目推上线，大老板在全员会上点名表扬！', deltas: a.delta(st, { eq: 4, intellect: 2, energy: -5, mood: 4 }) }; } },
+      { id: 'wk_mentor', slot: 'social', title: '请行业前辈喝茶复盘 · 破除职业瓶颈', tag: '贵人指路', desc: '听君一席话胜读十年书，避开隐形职场大坑！', preview: '花¥1,200 · 情商+5 · 智力+3', cost: 1200, run: (st, a) => { st.finance.cash -= 1200; return { text: '前辈一针见血点破行业周期与升迁潜规则，你豁然开朗！', deltas: a.delta(st, { eq: 5, intellect: 3, mood: 4 }) }; } },
+      { id: 'wk_podcast', slot: 'wealth', title: '下班录播客/写干货公众号攒长尾流量', tag: '轻资产副业', desc: '把踩过的坑和行业洞察做成内容资产，越老越吃香！', preview: '现金+¥8千~2.8万 · 魅力+4 · 情商+2', run: (st, a) => { const g = a.round(a.rand(8000, 28000)); st.finance.cash += g; return { text: '一期深度复盘冲上热门榜，赞助与打赏净赚 ' + a.money(g) + '！', deltas: a.delta(st, { charm: 4, eq: 2, mood: 4 }) }; } },
+      { id: 'wk_flip', slot: 'wealth', title: '低买高卖闲置数码/限量潮玩做小倒爷', tag: '精明副业', desc: '靠信息差赚点零花钱，零风险练就市场敏感度！', preview: '现金+¥6千~2万 · 情商+3', run: (st, a) => { const g = a.round(a.rand(6000, 20000)); st.finance.cash += g; return { text: '淘到几件稀缺绝版货转手卖出，轻松赚进 ' + a.money(g) + ' 差价！', deltas: a.delta(st, { eq: 3, mood: 4 }) }; } },
+      { id: 'wk_cook_meal', slot: 'health', title: '戒掉重油外卖 · 坚持自备低脂健康工作餐', tag: '饮食养生', desc: '省钱又控糖控油，告别饭困和脂肪肝预警！', preview: '健康+5 · 现金+¥3,000 · 心态+3', run: (st, a) => { st.finance.cash += 3000; if (st.body) st.body.diet = a.clamp((st.body.diet ?? 60) + 12, 5, 100); return { text: '自己带饭一季省下 ¥3,000，饮食健康度大涨，整个人清爽轻盈！', deltas: a.delta(st, { health: 5, mood: 3 }) }; } },
+      { id: 'wk_marathon', slot: 'health', title: '备战城市半程马拉松 · 彻底唤醒体能', tag: '自律燃魂', desc: '咬牙冲过终点挂上奖牌的那一刻，多巴胺炸裂！', preview: '健康+7 · 魅力+3 · 心态+6', run: (st, a) => { if (st.body) st.body.exercise = a.clamp((st.body.exercise ?? 50) + 14, 5, 100); return { text: '成功完赛半马晒出奖牌，朋友圈点赞破百，体能锻炼度直线飙升！', deltas: a.delta(st, { health: 7, charm: 3, mood: 6 }) }; } },
+      { id: 'wk_sleep', slot: 'health', title: '推掉无效社交 · 每天十点半准时睡觉', tag: '养发回血', desc: '最好的医美和生发药就是高质量深度睡眠！', preview: '精力+12 · 健康+5 · 发量+4', run: (st, a) => { if (st.body) st.body.hair = a.clamp((st.body.hair ?? 92) + 4, 5, 100); return { text: '连睡一季好觉，黑眼圈消失、掉发明显变少，精力满格！', deltas: a.delta(st, { energy: 12, health: 5, mood: 4 }) }; } },
+      { id: 'wk_bookclub', slot: 'grow', title: '参加城市线下读书会与思辨沙龙', tag: '精神丰盈', desc: '和不同行业有趣灵魂碰撞思想，拓宽认知边界！', preview: '智力+4 · 情商+3 · 心态+5', run: (st, a) => ({ text: '精读三本经典好书并结识两位挚友，内心久违地平静充实。', deltas: a.delta(st, { intellect: 4, eq: 3, mood: 5 }) }) },
+      { id: 'wk_camp_kid', slot: 'social', cond: (s) => s.children.length > 0, title: '周末带孩子去郊外露营观星做手工', tag: '满分家长', desc: '放下手机全心陪伴，给孩子留下一辈子难忘的童年记忆！', preview: '花¥1,800 · 亲子+10 · 心态+7', cost: 1800, run: (st, a) => { st.finance.cash -= 1800; for (const c of st.children) { c.bond = a.clamp(c.bond + 10, 0, 100); c.happiness = a.clamp(c.happiness + 8, 0, 100); } return { text: '帐篷外萤火虫飞舞，孩子抱着你说“你是世界上最好的爸/妈”！', deltas: a.delta(st, { mood: 7, health: 2 }) }; } },
+      { id: 'wk_date_night', slot: 'social', cond: (s) => Boolean(s.romance.partner), title: '重温恋爱仪式感 · 精心策划纪念日惊喜', tag: '感情保鲜', desc: '再忙也不能把日子过成白开水，小浪漫最暖人心！', preview: '花¥3,200 · 伴侣感情+12 · 心态+6', cost: 3200, run: (st, a) => { st.finance.cash -= 3200; st.romance.partner.affection = a.clamp(st.romance.partner.affection + 12, 0, 100); return { text: '烛光晚餐加手写卡片让伴侣感动落泪，感情甜度直接拉满！', deltas: a.delta(st, { mood: 6, charm: 2 }) }; } },
+      { id: 'wk_law', slot: 'grow', title: '系统学习劳动法、合同法与家庭资产配置', tag: '防坑护盾', desc: '懂法懂规则才能守住辛苦挣来的每一分血汗钱！', preview: '智力+4 · 情商+3 · 心态+2', run: (st, a) => ({ text: '补齐法律与财税短板，签合同看条款一眼识破霸王陷阱！', deltas: a.delta(st, { intellect: 4, eq: 3, mood: 2 }) }) },
+      { id: 'wk_old_friend', slot: 'social', title: '约多年死党深夜大排档叙旧畅谈', tag: '情绪出口', desc: '不用装体面也不用聊KPI，吐槽完满血复活！', preview: '花¥600 · 心态+8 · 情商+3', cost: 600, run: (st, a) => { st.finance.cash -= 600; return { text: '一顿烧烤聊到后半夜，积攒半年的委屈全化成哈哈大笑！', deltas: a.delta(st, { mood: 8, eq: 3 }) }; } },
+      { id: 'wk_declutter', slot: 'wild', title: '全屋断舍离 + 挂二手平台回血', tag: '清爽回血', desc: '卖掉吃灰的电子产品和闲置衣物，家里宽敞了钱包也鼓了！', preview: '现金+¥5,500 · 心态+5', run: (st, a) => { st.finance.cash += 5500; return { text: '清出三大箱闲置卖出 ¥5,500，屋子亮堂得像刚搬新家！', deltas: a.delta(st, { mood: 5, health: 1 }) }; } }
+    ],
+    retired: [
+      { id: 'ret_fish', slot: 'health', title: '背上钓箱去水库野钓一整天', tag: '悠然垂钓', desc: '不为鱼获只为静心，顺手钓条大草鱼回家炖汤！', preview: '健康+4 · 心态+8 · 饮食+4', run: (st, a) => { if (st.body) st.body.diet = a.clamp((st.body.diet ?? 60) + 4, 5, 100); return { text: '拉起一条八斤大青鱼引来钓友围观拍照，今晚鱼汤鲜掉眉毛！', deltas: a.delta(st, { health: 4, mood: 8 }) }; } },
+      { id: 'ret_choir', slot: 'social', title: '加入社区合唱团/戏曲社登台演出', tag: '银发风采', desc: '每天吊嗓子练肺活量，精气神十足不寂寞！', preview: '健康+4 · 魅力+4 · 心态+7', run: (st, a) => ({ text: '重阳晚会压轴献唱赢得满堂彩，精气神年轻了十岁！', deltas: a.delta(st, { health: 4, charm: 4, mood: 7 }) }) },
+      { id: 'ret_train', slot: 'health', title: '坐慢火车/豪华游轮环游祖国大好河山', tag: '诗与远方', desc: '不赶行程慢看风景，把地图上想去的地方挨个打卡！', preview: '花¥1.2万 · 心态+11 · 健康+5', cost: 12000, run: (st, a) => { st.finance.cash -= 12000; return { text: '一路看遍江南烟雨与大漠孤烟，拍了上千张珍贵留影！', deltas: a.delta(st, { mood: 11, health: 5, charm: 2 }) }; } },
+      { id: 'ret_photo', slot: 'grow', title: '扛起长焦相机去公园拍鸟拍花', tag: '老法师日常', desc: '早起追光锻炼脚力，作品还被本地画报收录！', preview: '健康+4 · 智力+3 · 心态+6', run: (st, a) => { if (st.body) st.body.exercise = a.clamp((st.body.exercise ?? 50) + 8, 5, 100); return { text: '蹲守两小时抓拍到翠鸟捕鱼神图，在摄影群被狂赞！', deltas: a.delta(st, { health: 4, intellect: 3, mood: 6 }) }; } },
+      { id: 'ret_volunteer', slot: 'social', title: '担任社区调解员/青少年校外辅导员', tag: '德高望重', desc: '用一生阅历化解邻里矛盾、指导后辈，备感价值！', preview: '情商+4 · 心态+7 · 魅力+3', run: (st, a) => ({ text: '三言两语帮两户邻居握手言和，街坊见你都亲切喊一声老师！', deltas: a.delta(st, { eq: 4, mood: 7, charm: 3 }) }) },
+      { id: 'ret_diet', slot: 'health', title: '钻研低盐低糖养生食谱 · 科学控三高', tag: '食疗长寿', desc: '少油少盐搭配杂粮深海鱼，把身体底子打牢！', preview: '健康+6 · 饮食+12 · 心态+3', run: (st, a) => { if (st.body) st.body.diet = a.clamp((st.body.diet ?? 60) + 12, 5, 100); return { text: '坚持科学食疗一季，血压血脂全部稳稳落回理想区间！', deltas: a.delta(st, { health: 6, mood: 3 }) }; } },
+      { id: 'ret_vlog', slot: 'wild', title: '拍银发生活短视频分享人生智慧', tag: '网红前辈', desc: '金句通透温暖，意外圈粉数万年轻人天天催更！', preview: '现金+¥1万 · 魅力+5 · 心态+7', run: (st, a) => { st.finance.cash += 10000; return { text: '年轻人纷纷在评论区喊你“人间清醒老爷子/老太太”，还赚了 ¥1万 流量费！', deltas: a.delta(st, { charm: 5, mood: 7, intellect: 2 }) }; } },
+      { id: 'ret_pet', slot: 'health', title: '领养一只温顺金毛/橘猫作伴每日遛弯', tag: '毛孩治愈', desc: '每天早晚遛狗雷打不动走六千步，再也不觉孤单！', preview: '健康+5 · 心态+9 · 锻炼+8', run: (st, a) => { if (st.body) st.body.exercise = a.clamp((st.body.exercise ?? 50) + 8, 5, 100); return { text: '毛孩子每天摇尾巴等你回家，散步时还认识了一群宠友！', deltas: a.delta(st, { health: 5, mood: 9 }) }; } }
+    ]
+  };
+  for (const [k, extraArr] of Object.entries(EXTRA_STAGE_CHOICES)) {
+    if (Array.isArray(STAGE_CHOICE_POOLS[k])) {
+      STAGE_CHOICE_POOLS[k].push(...extraArr.map(item => ({ ...item, id: `v56_${item.id}` })));
+    }
+  }
+
+  // 全人生阶段扩展突发事件池（40+条，由 rollQuarterIncident 按年龄段动态合并）
+  const EXTRA_INCIDENTS = {
+    child: [
+      { good: true, tag: '童年奇遇', title: '抽中零食袋里隐藏金卡/游乐园免费门票', text: '拆开薯片居然掉出中奖券，全家周末免费畅玩游乐园！', fx: { mood: 7, cash: 500 } },
+      { good: true, tag: '童年奇遇', title: '第一次独立学会骑两轮自行车！', text: '松开辅助轮稳稳冲出去几十米，风在耳边呼呼吹，骄傲极了！', fx: { health: 3, mood: 6, exercise: 6 } },
+      { good: false, tag: '童年意外', title: '贪吃冰棍闹肚子上吐下泻', text: '偷吃三根雪糕半夜捂着肚子直打滚，被爸妈连夜送去诊所。', fx: { health: -4, mood: -4, diet: -4 } },
+      { good: false, tag: '童年意外', title: '心爱玩具弄丢哭红了眼', text: '在公园玩沙子把最喜欢的变形金刚/娃娃落在了草丛里，找半天没找着。', fx: { mood: -5 } }
+    ],
+    school: [
+      { good: true, tag: '校园奇遇', title: '校运会接力赛逆风翻盘夺冠！', text: '最后一棒咬牙反超两人冲线，全班同学冲上来把你高高抛起！', fx: { health: 4, charm: 4, mood: 8, exercise: 8 } },
+      { good: true, tag: '校园奇遇', title: '黑板报/手抄报获全校一等奖', text: '熬了一个周末画的创意版面惊艳评委，收获满满成就感！', fx: { intellect: 2, charm: 3, mood: 6 } },
+      { good: true, tag: '意外奇遇', title: '旧书摊淘到绝版漫画转手被收藏家高价买走', text: '花十块钱淘的品相完好老连环画，居然卖出了一笔小巨款！', fx: { cash: 1800, intellect: 2, mood: 6 } },
+      { good: false, tag: '校园意外', title: '体育测试1000米跑岔气险些晕倒', text: '平时疏于锻炼冲刺太猛，腿软坐在操场喘了十分钟，下决心好好练体能！', fx: { health: -4, mood: -4, exercise: -3 } },
+      { good: false, tag: '突发意外', title: '手机/游戏机被没收写两千字检讨', text: '被窝里偷偷打游戏发出亮光，被查房的爸妈抓了个现行！', fx: { mood: -6, energy: -4 } },
+      { good: false, tag: '校园意外', title: '雨天没带伞淋成落汤鸡重感冒', text: '放学暴雨突袭一路狂奔回家，发烧请假三天落下不少笔记。', fx: { health: -5, mood: -3 } }
+    ],
+    uni: [
+      { good: true, tag: '大学奇遇', title: '校园歌唱/街舞大赛视频意外破十万赞', text: '随手被同学拍的舞台直拍火出圈，好几个社团争着请你当嘉宾！', fx: { charm: 5, mood: 8, eq: 2 } },
+      { good: true, tag: '大学奇遇', title: '帮导师整理课题数据获发科研劳务费', text: '熬了几个通宵把图表做得漂漂亮亮，导师大方发了一笔劳务费！', fx: { cash: 4500, intellect: 4, mood: 5 } },
+      { good: true, tag: '大学奇遇', title: '二手教材与考研笔记在校园群卖爆', text: '毕业季整理的高清笔记供不应求，轻松赚出下学期生活费！', fx: { cash: 3200, eq: 3, mood: 4 } },
+      { good: false, tag: '大学意外', title: '轻信校园兼职刷单差点被骗', text: '交了押金才发觉不对劲，赶紧报警止损，花钱买了个防骗教训！', fx: { cash: -1800, mood: -5, intellect: 2 } },
+      { good: false, tag: '大学意外', title: '期末周通宵复习猛喝功能饮料心悸', text: '连熬两宿心脏砰砰狂跳，赶紧去校医院吸氧，再也不敢拿命换绩点！', fx: { health: -6, energy: -8, mood: -4 } },
+      { good: false, tag: '突发意外', title: '宿舍空调故障遇极端酷暑整周失眠', text: '热得辗转反侧，白天上课哈欠连天，整季状态大打折扣。', fx: { energy: -7, mood: -5, health: -2 } }
+    ],
+    adult: [
+      { good: true, tag: '职场喜讯', title: '年度核心专利/方案获奖金嘉奖', text: '你主导优化的流程为公司省下大笔成本，财务直接打来专项奖金！', fx: { cash: 22000, intellect: 2, mood: 7 } },
+      { good: true, tag: '意外横财', title: '个税年度汇算意外退税一大笔！', text: '打开个税APP一算居然退税几千上万，感觉像白捡的快乐！', fx: { cash: 8500, mood: 6 } },
+      { good: true, tag: '人脉奇遇', title: '高铁邻座聊投机竟结识行业大客户', text: '一路从宏观聊到实业，下车互换微信后竟然促成了一笔优质合作！', fx: { cash: 18000, eq: 4, mood: 6 } },
+      { good: true, tag: '生活小确幸', title: '坚持早睡锻炼 · 熟人惊呼你逆生长了！', text: '老同学见面以为你去做了高端医美，其实全靠自律！', fx: { looks: 3, charm: 3, mood: 6, exercise: 5 } },
+      { good: true, tag: '消费回血', title: '早年随手买的限量藏品/黄金饰品大涨', text: '整理抽屉翻出来一看行情翻了一大截，果断变现吃顿好的！', fx: { cash: 14000, mood: 6 } },
+      { good: false, tag: '生活烦心事', title: '电信诈骗精准话术来袭 · 差点中招吓出一身汗', text: '对方竟报出你的姓名和快递单号，所幸最后一步警觉挂断，但折腾半天心有余悸。', fx: { mood: -4, intellect: 2 } },
+      { good: false, tag: '消费踩坑', title: '健身房/理发店老板突然跑路！', text: '刚续费的年卡还没去几次就人去楼空，维权群里一片哀嚎。', fx: { cash: -4800, mood: -6 } },
+      { good: false, tag: '生活事故', title: '手机摔碎主板数据抢救 + 换新机大出血', text: '下车手滑屏幕直接开花，修不如换，计划外支出让人肉疼！', fx: { cash: -6800, mood: -5 } },
+      { good: false, tag: '职场烦心事', title: '重要汇报前电脑蓝屏未保存 · 通宵重写', text: '眼睁睁看着三小时心血化为乌有，硬着头皮重做到天亮，头发又掉了几根。', fx: { energy: -9, mood: -6, hair: -4 } },
+      { good: false, tag: '生活事故', title: '暴雨天地下车库/阳台积水抢险折腾一整夜', text: '全家拿盆舀水忙到凌晨，虽然保住了家具，但腰酸背痛累瘫。', fx: { cash: -3200, health: -3, energy: -6, mood: -4 } },
+      { good: false, tag: '人情破费', title: '国庆/春节撞上五场亲友婚礼“红色炸弹”', text: '一连五个周末吃席随份子，钱包瞬间瘪了一大块！', fx: { cash: -8000, eq: 2, mood: -3 } },
+      { good: false, tag: '健康插曲', title: '智齿发炎半边脸肿成包子 · 拔牙受罪', text: '吃了一周流食瘦了两斤，终于明白牙疼真要命！', fx: { cash: -2400, health: -3, mood: -5, diet: -4 } }
+    ],
+    retired: [
+      { good: true, tag: '晚年喜事', title: '老街坊评选“最美和谐家庭”获表彰', text: '儿孙孝顺、邻里和睦，社区送来大红喜报和慰问礼品！', fx: { mood: 8, charm: 3, cash: 3000 } },
+      { good: true, tag: '晚年奇遇', title: '公园晨练结识退休名医 · 获赠独家养生方', text: '按老专家指点调整作息食谱，睡眠和精力肉眼可见变好！', fx: { health: 6, mood: 6, diet: 6 } },
+      { good: true, tag: '晚年惊喜', title: '老同事登门拜访带回珍藏四十年的青春合影', text: '泛黄照片里意气风发的少年瞬间唤醒整段黄金岁月，热泪盈眶！', fx: { mood: 10, eq: 2 } },
+      { good: true, tag: '晚年横财', title: '老单位补发历史工龄/独生子女专项补贴', text: '社保卡突然多出一笔补发款，正好拿去买点好茶和补品！', fx: { cash: 9600, mood: 7 } },
+      { good: false, tag: '晚年隐患', title: '轻信免费领鸡蛋讲座 · 险些买下万元磁疗床垫', text: '销售一口一个“爸妈”哄得团团转，所幸最后清醒退单没吃大亏。', fx: { cash: -1500, mood: -4 } },
+      { good: false, tag: '健康插曲', title: '换季老寒腿关节酸痛 · 做了一季针灸理疗', text: '阴雨天膝盖隐隐作痛，老实贴膏药保暖再也不敢贪凉。', fx: { cash: -3800, health: -5, mood: -3 } },
+      { good: false, tag: '生活插曲', title: '智能手机误点扣费广告 · 找子女帮忙才取消', text: '莫名其妙被扣了好几个月会员费，气得直呼套路太深！', fx: { cash: -1200, mood: -4 } },
+      { good: false, tag: '健康插曲', title: '牙口不好做了种植牙 · 花费不菲但终于能吃排骨了', text: '跑了好几趟口腔医院钱包瘦了一圈，好在以后吃饭香了！', fx: { cash: -12000, health: 2, diet: 6, mood: -2 } }
+    ]
+  };
+
   window.RJ_DATA = {
     FUND_CATEGORIES,
     FUND_CATALOG,
@@ -603,6 +731,7 @@
     STARTUP_CATALOG,
     STAGE_TITLES,
     STAGE_CHOICE_POOLS,
+    EXTRA_INCIDENTS,
     DAILY_CATEGORIES,
     DAILY_ACTIVITIES,
     SCRATCH_CARDS,
